@@ -50,8 +50,13 @@ source and deployed CSS only affect presentation. They do not add data
 collection, browser storage, network requests or changes to the DOM. The box
 model is limited to the grid layout and its own menus, including menus mounted
 under the document body.
-Existing data processing by grid adapters and plugins remains dependent on the
-consuming application's configuration.
+Column header drag, keyboard and menu actions use the existing column order
+command; the clickable sort hint uses the existing sort state. This adds no
+new data collection, persistence, retention, recipient or network endpoint.
+Existing configured adapters and storage plugins can continue to process
+sorting and column-order changes as before. Existing data processing by grid
+adapters and plugins remains dependent on the consuming application's
+configuration.
 
 ## Development and build-time network access
 
