@@ -43,6 +43,14 @@ ClientStack itself does not need to contact the original download locations in o
 
 Whether an individual browser library later performs network requests, uses browser storage, accesses browser capabilities or processes personal data depends on that library and on how the consuming application configures it. Those behaviors are outside the ClientStack component boundary documented here.
 
+### ModularGrid table styling
+
+The ModularGrid table border rules in the development source and deployed CSS
+only affect presentation. The explicit table and cell borders do not add data
+collection, browser storage, network requests or changes to the table DOM.
+Existing data processing by grid adapters and plugins remains dependent on the
+consuming application's configuration.
+
 ## Development and build-time network access
 
 ClientStack contains explicit maintenance scripts that can contact external source hosts:
