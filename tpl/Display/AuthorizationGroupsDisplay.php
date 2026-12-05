@@ -1,136 +1,88 @@
 <?php
-$entries = (array)($this->_['entries'] ?? []);
-$criterionOptions = (array)($this->_['criterionOptions'] ?? []);
-$availableGroups = array_column($entries, 'name');
-$message = (string)($this->_['message'] ?? '');
-$csrf = (string)($this->_['csrf'] ?? '');
-$endpoint = (string)($this->_['endpoint'] ?? '');
-$defaultGroup = (string)($this->_['defaultGroup'] ?? '');
-$translations = (array)($this->_['translations'] ?? []);
-$t = static fn(string $key, string $fallback): string => (string)($translations[$key] ?? $fallback);
+$entries = (array)$this->_['entries'];
+$criterionOptions = (array)$this->_['criterionOptions'];
+$availableGroups = [];
+$translations = (array)$this->_['translations'];
+$t = static fn(string $key, string $fallback = ''): string => (string)$translations[$key];
 $esc = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-$removeForms = [];
-$groupPosition = 0;
+$jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR;
+$endpoint = (string)$this->_['endpoint'];
+$csrf = (string)$this->_['csrf'];
+$defaultGroup = (string)$this->_['defaultGroup'];
+$mode = (string)$this->_['editorMode'];
+$group = $this->_['editorGroup'];
+if ($mode !== ''):
+	$submitAction = $mode === 'edit' ? 'save' : $mode;
 ?>
-<section class="base3-authorization-editor" data-base3-display="authorizationgroupsdisplay">
-	<h3><?php echo $esc($t('page_title', 'BASE3 groups')); ?></h3>
-	<p><?php echo $esc($t('page_description', 'Code-defined and host-managed BASE3 groups can be assigned through native users, roles and discoverable criteria.')); ?></p>
-	<?php if ($message !== ''): ?><p role="status" tabindex="-1" data-base3-status><?php echo $esc($message); ?></p><?php endif; ?>
-	<p role="alert" data-base3-error hidden></p>
-
-	<form method="post" action="<?php echo $esc($endpoint); ?>" data-base3-ajax-form>
-		<?php foreach ($entries as $entry): ?>
+<form class="base3-authorization-editor base3-audience-dialog-editor" data-group-editor<?php echo $mode === 'edit' && !$group['editable'] ? ' data-readonly' : ''; ?> method="post" action="<?php echo $esc($endpoint); ?>">
+	<?php if ($group !== null): ?>
+		<p class="base3-group-summary"><code><?php echo $esc((string)$group['name']); ?></code></p>
+		<p><?php echo $esc((string)$group['description']); ?></p>
+		<input type="hidden" name="base3_group_name" value="<?php echo $esc((string)$group['name']); ?>">
+	<?php endif; ?>
+	<?php if ($mode === 'edit'): ?>
+		<?php if ($group['codeCriteria'] !== []): ?>
+			<p class="base3-audience-hint"><?php echo $esc($t('code_membership_hint')); ?>:</p>
+			<p class="base3-group-summary"><code><?php echo $esc(json_encode($group['codeCriteria'], $jsonFlags)); ?></code></p>
+		<?php endif; ?>
+		<?php if ($group['editable']): ?>
 			<?php
-			$groupPosition++;
-			$isManaged = ($entry['source'] ?? '') === 'managed';
-			$removeFormId = 'base3-remove-group-' . $groupPosition;
-			if ($isManaged) $removeForms[] = ['id' => $removeFormId, 'name' => (string)$entry['name']];
+			$editorPrefix = 'base3_group_rules[' . $group['name'] . ']';
+			$editorRows = $group['rows'];
+			$allowGroups = false;
+			$allowRoles = true;
+			require __DIR__ . '/AuthorizationAudienceEditor.php';
 			?>
-			<fieldset>
-				<legend><code><?php echo $esc((string)$entry['name']); ?></code><?php echo $entry['source'] === 'managed' ? ' (' . $esc($t('custom', 'custom')) . ')' : ''; ?></legend>
-				<div class="base3-group-heading">
-					<p class="base3-group-summary"><?php echo $esc((string)$entry['description']); ?></p>
-					<?php if ($isManaged): ?>
-						<button type="submit" form="<?php echo $esc($removeFormId); ?>"
-							class="btn btn-default base3-group-delete" data-confirm-remove
-							data-confirm-message="<?php echo $esc(sprintf($t('remove_confirm', 'Delete BASE3 group %s? This cannot be undone.'), (string)$entry['name'])); ?>"
-							aria-label="<?php echo $esc($t('remove_group', 'Delete group') . ': ' . (string)$entry['name']); ?>"
-							title="<?php echo $esc($t('remove_hint', 'Groups referenced by features or fallback cannot be removed.')); ?>"><?php echo $esc($t('remove_group', 'Delete group')); ?></button>
-					<?php endif; ?>
-				</div>
-				<?php if ($entry['codeCriteria'] !== []): ?>
-					<p class="base3-audience-hint">Code-defined membership (always effective, cannot be removed here):
-						<code><?php echo $esc(json_encode($entry['codeCriteria'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)); ?></code>
-					</p>
-				<?php endif; ?>
-				<?php if ($entry['editable']): ?>
-					<?php
-					$editorPrefix = 'base3_group_rules[' . $entry['name'] . ']';
-					$editorRows = $entry['rows'];
-					$allowRoles = true;
-					$allowGroups = false;
-					require __DIR__ . '/AuthorizationAudienceEditor.php';
-					?>
-				<?php else: ?>
-					<p class="base3-group-summary"><?php echo $esc($t('locked_hint', 'Membership is defined by its PHP implementation and cannot be changed here.')); ?></p>
-					<code><?php echo $esc(json_encode($entry['expression'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)); ?></code>
-				<?php endif; ?>
-			</fieldset>
-		<?php endforeach; ?>
-		<div class="base3-section">
-			<label for="base3-default-group"><?php echo $esc($t('default_group', 'Fallback group for authenticated users without an explicit match')); ?></label>
-			<select id="base3-default-group" name="base3_default_group" class="form-control">
-				<option value=""><?php echo $esc($t('default_none', 'None')); ?></option>
+			<p class="base3-audience-hint"><?php echo $esc($t('roles_hint')); ?></p>
+		<?php else: ?>
+			<p class="base3-group-summary"><?php echo $esc($t('locked_hint')); ?></p>
+			<p class="base3-group-summary"><code><?php echo $esc(json_encode($group['expression'], $jsonFlags)); ?></code></p>
+		<?php endif; ?>
+	<?php elseif ($mode === 'create'): ?>
+		<div class="base3-audience-properties">
+			<label class="base3-audience-field"><?php echo $esc($t('group_name')); ?>
+				<input type="text" name="base3_group_name" pattern="[a-z][a-z0-9_\-]{1,63}" maxlength="64" placeholder="my_project_group" required>
+			</label>
+			<label class="base3-audience-field"><?php echo $esc($t('description')); ?>
+				<input type="text" name="base3_group_description" maxlength="250" required>
+			</label>
+		</div>
+	<?php elseif ($mode === 'remove'): ?>
+		<p><?php echo $esc(sprintf($t('remove_confirm'), (string)$group['name'])); ?></p>
+		<p class="base3-audience-hint"><?php echo $esc($t('remove_hint')); ?></p>
+	<?php elseif ($mode === 'fallback'): ?>
+		<label class="base3-audience-field"><?php echo $esc($t('default_group')); ?>
+			<select name="base3_default_group">
+				<option value=""><?php echo $esc($t('default_none')); ?></option>
 				<?php foreach ($entries as $entry): ?>
 					<?php if (!$entry['editable'] || in_array($entry['name'], ['development', 'administration'], true)) continue; ?>
 					<option value="<?php echo $esc($entry['name']); ?>"<?php echo $defaultGroup === $entry['name'] ? ' selected' : ''; ?>><?php echo $esc($entry['name']); ?></option>
 				<?php endforeach; ?>
 			</select>
-			<p class="base3-audience-hint"><?php echo $esc($t('default_hint', 'Development and administration require explicit membership criteria.')); ?></p>
-		</div>
-		<input type="hidden" name="base3_group_action" value="save">
-		<input type="hidden" name="base3_group_csrf" value="<?php echo $esc($csrf); ?>">
-		<button type="submit" class="btn btn-primary"><?php echo $esc($t('save', 'Save memberships')); ?></button>
-	</form>
-
-	<div class="base3-section">
-		<h4><?php echo $esc($t('create_title', 'Create BASE3 group')); ?></h4>
-		<form method="post" action="<?php echo $esc($endpoint); ?>" data-base3-ajax-form class="base3-action-row">
-			<label>Technical name <input type="text" name="base3_group_name" pattern="[a-z][a-z0-9_-]{1,63}" maxlength="64" placeholder="my_project_group" required></label>
-			<label>Description <input type="text" name="base3_group_description" maxlength="250" required></label>
-			<input type="hidden" name="base3_group_action" value="create">
-			<input type="hidden" name="base3_group_csrf" value="<?php echo $esc($csrf); ?>">
-			<button type="submit" class="btn btn-default"><?php echo $esc($t('create', 'Create group')); ?></button>
-		</form>
-	</div>
-
-	<?php foreach ($removeForms as $removeForm): ?>
-		<form id="<?php echo $esc($removeForm['id']); ?>" method="post" action="<?php echo $esc($endpoint); ?>" data-base3-ajax-form>
-			<input type="hidden" name="base3_group_name" value="<?php echo $esc($removeForm['name']); ?>">
-			<input type="hidden" name="base3_group_action" value="remove">
-			<input type="hidden" name="base3_group_csrf" value="<?php echo $esc($csrf); ?>">
-		</form>
-	<?php endforeach; ?>
-	<p class="base3-audience-hint"><?php echo $esc($t('roles_hint', 'Native role names come from the host; role identifiers remain unchanged when saved.')); ?></p>
-</section>
-<?php if (!empty($this->_['modularSelectCssUrl'])): ?>
-<link rel="stylesheet" href="<?php echo $esc((string)$this->_['modularSelectCssUrl']); ?>">
-<?php endif; ?>
-<?php require __DIR__ . '/AuthorizationAudienceStyles.php'; ?>
-<?php require __DIR__ . '/AuthorizationAudienceScript.php'; ?>
-<script>
-(() => {
-	const selector = '[data-base3-display="authorizationgroupsdisplay"]';
-	async function bind(root) {
-		if (root.dataset.bound === 'true') return;
-		root.dataset.bound = 'true';
-		window.BASE3AudienceEditor.bindAll(root);
-		for (const form of root.querySelectorAll('[data-base3-ajax-form]')) {
-			form.addEventListener('submit', async (event) => {
-				event.preventDefault();
-				if (event.submitter?.matches('[data-confirm-remove]') && !confirm(event.submitter.dataset.confirmMessage)) return;
-				const button = event.submitter;
-				const error = root.querySelector('[data-base3-error]');
-				if (button) button.disabled = true;
-				error.hidden = true;
-				try {
-					const response = await fetch(form.action, {method:'POST',body:new FormData(form),credentials:'same-origin',headers:{'X-Requested-With':'XMLHttpRequest','Accept':'text/html'}});
-					if (!response.ok) throw new Error('Group update failed (HTTP ' + response.status + ').');
-					const replacement = new DOMParser().parseFromString(await response.text(), 'text/html').querySelector(selector);
-					if (!replacement) throw new Error('The updated group administration response is invalid.');
-					window.BASE3AudienceEditor.unbindAll(root);
-					root.replaceWith(replacement);
-					bind(replacement);
-					const status = replacement.querySelector('[data-base3-status]');
-					if (status) status.focus();
-				} catch (e) {
-					error.textContent = e instanceof Error ? e.message : 'Group update failed.';
-					error.hidden = false;
-					if (button) button.disabled = false;
-				}
-			});
-		}
-	}
-	document.querySelectorAll(selector).forEach(bind);
-})();
-</script>
+		</label>
+		<p class="base3-audience-hint"><?php echo $esc($t('default_hint')); ?></p>
+	<?php endif; ?>
+	<input type="hidden" name="base3_group_action" value="<?php echo $esc($submitAction); ?>">
+	<input type="hidden" name="base3_group_csrf" value="<?php echo $esc($csrf); ?>">
+</form>
+<?php
+return;
+endif;
+require __DIR__ . '/AuthorizationAudienceSummary.php';
+$gridKind = 'group';
+$kinds = ['user', 'role', 'criterion', 'expression'];
+$gridRows = [];
+foreach ($entries as $entry) {
+	$gridRows[] = [
+		'name' => $entry['name'],
+		'description' => $entry['description'],
+		'source' => $entry['source'],
+		'editability' => $entry['editable'] ? 'editable' : 'locked',
+		'codeMembership' => $entry['codeCriteria'] !== [] ? 'fixed' : 'none',
+		'fallbackState' => $defaultGroup === $entry['name'] ? 'yes' : 'no'
+	] + $summarizeAudience($entry['rows']);
+}
+$gridOptionsTemplate = __DIR__ . '/AuthorizationGroupsGridOptions.php';
+require __DIR__ . '/AuthorizationAudienceStyles.php';
+require __DIR__ . '/AuthorizationAudienceScript.php';
+require __DIR__ . '/AuthorizationAudienceGrid.php';

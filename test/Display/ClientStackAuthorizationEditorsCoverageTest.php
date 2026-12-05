@@ -37,11 +37,9 @@ final class ClientStackAuthorizationEditorsCoverageTest extends TestCase {
 	private function authorization(bool $feature = true, bool $admin = true, ?array &$decisions = null): IAuthorizationService {
 		$authorization = $this->createStub(IAuthorizationService::class);
 		$authorization->method('getDefaultAuthority')->willReturn('ilias');
-		$index = 0;
-		$authorization->method('decide')->willReturnCallback(static function(AuthorizationRequest $request) use (&$index, &$decisions, $feature, $admin): AuthorizationDecision {
+		$authorization->method('decide')->willReturnCallback(static function(AuthorizationRequest $request) use (&$decisions, $feature, $admin): AuthorizationDecision {
 			$decisions[] = [$request->authority, $request->permission->scope, $request->permission->permission];
-			$index++;
-			return ($index === 1 ? $feature : $admin) ? AuthorizationDecision::allow() : AuthorizationDecision::deny();
+			return ($request->permission->scope === 'feature' ? $feature : $admin) ? AuthorizationDecision::allow() : AuthorizationDecision::deny();
 		});
 		return $authorization;
 	}
@@ -107,7 +105,7 @@ final class ClientStackAuthorizationEditorsCoverageTest extends TestCase {
 		$decisions = [];
 		$display = $this->features($this->authorization(false, true, $decisions), $admin);
 		self::assertSame('', $display->getOutput());
-		self::assertSame([['ilias', 'feature', 'authorizationfeaturessettingstab']], $decisions);
+		self::assertSame([['ilias', 'system', 'admin'], ['ilias', 'feature', 'authorizationfeaturessettingstab']], $decisions);
 		self::assertSame(403, http_response_code());
 	}
 
@@ -117,7 +115,7 @@ final class ClientStackAuthorizationEditorsCoverageTest extends TestCase {
 		$decisions = [];
 		$display = $this->createGroupsDisplay($this->authorization(false, true, $decisions), $admin);
 		self::assertSame('', $display->getOutput());
-		self::assertSame([['ilias', 'feature', 'authorizationgroupssettingstab']], $decisions);
+		self::assertSame([['ilias', 'system', 'admin'], ['ilias', 'feature', 'authorizationgroupssettingstab']], $decisions);
 	}
 
 	public function testFeatureSystemAdminDecisionMustAllow(): void {
@@ -125,8 +123,8 @@ final class ClientStackAuthorizationEditorsCoverageTest extends TestCase {
 		$admin->expects(self::never())->method('getFeatureView');
 		$decisions = [];
 		$display = $this->features($this->authorization(true, false, $decisions), $admin);
-		self::assertStringContainsString('Access denied', $display->getOutput());
-		self::assertSame(['ilias', 'system', 'admin'], $decisions[1]);
+		self::assertSame('', $display->getOutput());
+		self::assertSame([['ilias', 'system', 'admin']], $decisions);
 		self::assertSame(403, http_response_code());
 	}
 
@@ -134,7 +132,7 @@ final class ClientStackAuthorizationEditorsCoverageTest extends TestCase {
 		$admin = $this->createMock(IAuthorizationAudienceAdministrationService::class);
 		$admin->expects(self::never())->method('getGroupView');
 		$display = $this->createGroupsDisplay($this->authorization(true, false), $admin);
-		self::assertStringContainsString('Access denied', $display->getOutput());
+		self::assertSame('', $display->getOutput());
 		self::assertSame(403, http_response_code());
 	}
 
@@ -155,7 +153,7 @@ final class ClientStackAuthorizationEditorsCoverageTest extends TestCase {
 		$admin->method('assertCanAdminister')->willReturnCallback(static function(): never {throw new RuntimeException('private host details');});
 		$display = $this->features($this->authorization(), $admin);
 		$text = $display->getOutput();
-		self::assertStringContainsString('rejected', $text);
+		self::assertSame('', $text);
 		self::assertStringNotContainsString('private host details', $text);
 		self::assertSame(403, http_response_code());
 	}
@@ -165,22 +163,26 @@ final class ClientStackAuthorizationEditorsCoverageTest extends TestCase {
 		$admin->method('assertCanAdminister')->willReturnCallback(static function(): never {throw new RuntimeException('private host details');});
 		$display = $this->createGroupsDisplay($this->authorization(), $admin);
 		$text = $display->getOutput();
-		self::assertStringContainsString('rejected', $text);
+		self::assertSame('', $text);
 		self::assertStringNotContainsString('private host details', $text);
 		self::assertSame(403, http_response_code());
 	}
 
-	public function testFeatureSaveDelegatesExactRowsOnceAndRenders(): void {
+	public function testFeatureSavePreservesOtherFeatureRules(): void {
 		$admin = $this->createMock(IAuthorizationAudienceAdministrationService::class);
-		$rules = ['feature.demo' => ['op' => 'and', 'children' => []]];
-		$admin->expects(self::once())->method('replaceFeatureRules')->with($rules);
-		$admin->method('getFeatureView')->willReturn(['rows' => [], 'groups' => [], 'criterionOptions' => [], 'roleOptions' => [], 'roleHint' => '']);
+		$rules = [['kind' => 'group', 'value' => 'authors']];
+		$other = [['kind' => 'group', 'value' => 'development', 'config' => '{}']];
+		$admin->expects(self::once())->method('replaceFeatureRules')->with(['demo' => $rules, 'other' => $other]);
+		$admin->method('getFeatureView')->willReturn(['rows' => [
+			['name' => 'demo', 'rules' => []], ['name' => 'other', 'rules' => $other]
+		], 'groups' => [], 'criterionOptions' => [], 'roleOptions' => [], 'roleHint' => '']);
 		$assigned = [];
 		$display = $this->features($this->authorization(), $admin, $this->request([
-			'base3_feature_action' => 'save', 'base3_feature_rules' => $rules, 'base3_feature_csrf' => str_repeat('x', 64)
+			'base3_feature_action' => 'save', 'base3_feature_name' => 'demo',
+			'base3_feature_rules' => ['demo' => $rules], 'base3_feature_csrf' => str_repeat('x', 64)
 		]), null, $this->view($assigned));
 		self::assertSame('rendered', $display->getOutput());
-		self::assertSame('Feature audiences saved.', $assigned['message']);
+		self::assertNull($assigned['editorFeature']);
 		self::assertSame('features', $assigned['userSearchScope']);
 		self::assertSame('/admin', $assigned['endpoint']);
 		self::assertSame('/assets/plugin/ClientStack/assets/modularselect/index.js', $assigned['modularSelectModuleUrl']);
@@ -189,11 +191,28 @@ final class ClientStackAuthorizationEditorsCoverageTest extends TestCase {
 	public function testFeatureInvalidRulesNeverReachHost(): void {
 		$admin = $this->createMock(IAuthorizationAudienceAdministrationService::class);
 		$admin->expects(self::never())->method('replaceFeatureRules');
+		$admin->method('getFeatureView')->willReturn(['rows' => [['name' => 'demo', 'rules' => []]]]);
+		foreach (['invalid', ['other' => []], ['demo' => 'invalid']] as $rules) {
+			$display = $this->features($this->authorization(), $admin, $this->request([
+				'base3_feature_action' => 'save', 'base3_feature_name' => 'demo',
+				'base3_feature_rules' => $rules, 'base3_feature_csrf' => str_repeat('x', 64)
+			]));
+			self::assertSame('', $display->getOutput());
+			self::assertSame(400, http_response_code());
+		}
+	}
+
+	public function testFeatureEditDoesNotMutateHost(): void {
+		$admin = $this->createMock(IAuthorizationAudienceAdministrationService::class);
+		$admin->expects(self::never())->method('replaceFeatureRules');
+		$feature = ['name' => 'demo', 'rules' => []];
+		$admin->method('getFeatureView')->willReturn(['rows' => [$feature]]);
+		$assigned = [];
 		$display = $this->features($this->authorization(), $admin, $this->request([
-			'base3_feature_action' => 'save', 'base3_feature_rules' => 'invalid', 'base3_feature_csrf' => str_repeat('x', 64)
-		]));
-		self::assertStringContainsString('rejected', $display->getOutput());
-		self::assertSame(403, http_response_code());
+			'base3_feature_action' => 'edit', 'base3_feature_name' => 'demo', 'base3_feature_csrf' => str_repeat('x', 64)
+		]), null, $this->view($assigned));
+		self::assertSame('rendered', $display->getOutput());
+		self::assertSame($feature, $assigned['editorFeature']);
 	}
 
 	public function testUnknownFeatureActionNeverMutatesHost(): void {
@@ -202,7 +221,8 @@ final class ClientStackAuthorizationEditorsCoverageTest extends TestCase {
 		$display = $this->features($this->authorization(), $admin, $this->request([
 			'base3_feature_action' => 'delete-all', 'base3_feature_csrf' => str_repeat('x', 64)
 		]));
-		self::assertStringContainsString('rejected', $display->getOutput());
+		self::assertSame('', $display->getOutput());
+		self::assertSame(400, http_response_code());
 	}
 
 	public function testGroupCreationDelegatesExactNameAndDescription(): void {
@@ -215,40 +235,74 @@ final class ClientStackAuthorizationEditorsCoverageTest extends TestCase {
 			'base3_group_description' => 'Research team', 'base3_group_csrf' => str_repeat('x', 64)
 		]), null, $this->view($assigned));
 		self::assertSame('rendered', $display->getOutput());
-		self::assertSame('BASE3 group created.', $assigned['message']);
+		self::assertSame('', $assigned['editorMode']);
 		self::assertSame('groups', $assigned['userSearchScope']);
 	}
 
 	public function testGroupRemovalDelegatesExactName(): void {
 		$admin = $this->createMock(IAuthorizationAudienceAdministrationService::class);
 		$admin->expects(self::once())->method('removeGroup')->with('research');
-		$admin->method('getGroupView')->willReturn([]);
+		$admin->method('getGroupView')->willReturn(['entries' => [['name' => 'research', 'source' => 'managed', 'editable' => true, 'rows' => []]], 'defaultGroup' => '']);
 		$assigned = [];
 		$display = $this->createGroupsDisplay($this->authorization(), $admin, $this->request([
 			'base3_group_action' => 'remove', 'base3_group_name' => 'research', 'base3_group_csrf' => str_repeat('x', 64)
 		]), null, $this->view($assigned));
 		self::assertSame('rendered', $display->getOutput());
-		self::assertSame('BASE3 group removed.', $assigned['message']);
+		self::assertSame('', $assigned['editorMode']);
 	}
 
-	public function testGroupSaveNormalizesDefaultGroupAndPassesRules(): void {
+	public function testGroupSavePreservesOtherRulesAndCurrentDefaultGroup(): void {
 		$admin = $this->createMock(IAuthorizationAudienceAdministrationService::class);
-		$admin->expects(self::once())->method('replaceGroupRules')->with(['research' => []], 'authenticated');
-		$admin->method('getGroupView')->willReturn([]);
+		$other = [['kind' => 'user', 'value' => '42', 'config' => '{}']];
+		$admin->expects(self::once())->method('replaceGroupRules')->with(['research' => [], 'other' => $other], 'other');
+		$admin->method('getGroupView')->willReturn(['entries' => [
+			['name' => 'research', 'editable' => true, 'rows' => $other],
+			['name' => 'other', 'editable' => true, 'rows' => $other],
+			['name' => 'locked', 'editable' => false, 'rows' => []]
+		], 'defaultGroup' => 'other']);
 		$display = $this->createGroupsDisplay($this->authorization(), $admin, $this->request([
-			'base3_group_action' => 'save', 'base3_group_rules' => ['research' => []],
-			'base3_default_group' => ' authenticated ', 'base3_group_csrf' => str_repeat('x', 64)
+			'base3_group_action' => 'save', 'base3_group_name' => 'research', 'base3_group_rules' => [],
+			'base3_default_group' => 'ignored', 'base3_group_csrf' => str_repeat('x', 64)
 		]));
 		self::assertSame('rendered', $display->getOutput());
 	}
 
-	public function testGroupSaveRejectsNonArrayRules(): void {
+	public function testGroupFallbackSavePreservesAllCurrentRules(): void {
+		$admin = $this->createMock(IAuthorizationAudienceAdministrationService::class);
+		$rules = [['kind' => 'user', 'value' => '42', 'config' => '{}']];
+		$admin->expects(self::once())->method('replaceGroupRules')->with(['research' => $rules], 'research');
+		$admin->method('getGroupView')->willReturn(['entries' => [['name' => 'research', 'editable' => true, 'rows' => $rules]], 'defaultGroup' => '']);
+		$display = $this->createGroupsDisplay($this->authorization(), $admin, $this->request([
+			'base3_group_action' => 'fallback', 'base3_default_group' => ' research ', 'base3_group_csrf' => str_repeat('x', 64)
+		]));
+		self::assertSame('rendered', $display->getOutput());
+	}
+
+	public function testGroupSaveRejectsNonArrayAndForeignRules(): void {
 		$admin = $this->createMock(IAuthorizationAudienceAdministrationService::class);
 		$admin->expects(self::never())->method('replaceGroupRules');
-		$display = $this->createGroupsDisplay($this->authorization(), $admin, $this->request([
-			'base3_group_action' => 'save', 'base3_group_rules' => '{broken}', 'base3_group_csrf' => str_repeat('x', 64)
-		]));
-		self::assertStringContainsString('rejected', $display->getOutput());
+		$admin->method('getGroupView')->willReturn(['entries' => [['name' => 'research', 'editable' => true, 'rows' => []]], 'defaultGroup' => '']);
+		foreach (['{broken}', ['other' => []], ['research' => 'invalid']] as $rules) {
+			$display = $this->createGroupsDisplay($this->authorization(), $admin, $this->request([
+				'base3_group_action' => 'save', 'base3_group_name' => 'research', 'base3_group_rules' => $rules, 'base3_group_csrf' => str_repeat('x', 64)
+			]));
+			self::assertSame('', $display->getOutput());
+			self::assertSame(400, http_response_code());
+		}
+	}
+
+	public function testGroupLockedAndCodeOwnedMutationsDoNotReachHost(): void {
+		$admin = $this->createMock(IAuthorizationAudienceAdministrationService::class);
+		$admin->expects(self::never())->method('replaceGroupRules');
+		$admin->expects(self::never())->method('removeGroup');
+		$admin->method('getGroupView')->willReturn(['entries' => [['name' => 'locked', 'source' => 'code', 'editable' => false, 'rows' => []]], 'defaultGroup' => '']);
+		foreach (['save', 'remove'] as $action) {
+			$display = $this->createGroupsDisplay($this->authorization(), $admin, $this->request([
+				'base3_group_action' => $action, 'base3_group_name' => 'locked', 'base3_group_csrf' => str_repeat('x', 64)
+			]));
+			self::assertSame('', $display->getOutput());
+			self::assertSame(400, http_response_code());
+		}
 	}
 
 	public function testInvalidGroupActionDoesNotMutateHost(): void {
@@ -258,7 +312,8 @@ final class ClientStackAuthorizationEditorsCoverageTest extends TestCase {
 		$display = $this->createGroupsDisplay($this->authorization(), $admin, $this->request([
 			'base3_group_action' => 'restore', 'base3_group_csrf' => str_repeat('x', 64)
 		]));
-		self::assertStringContainsString('rejected', $display->getOutput());
+		self::assertSame('', $display->getOutput());
+		self::assertSame(400, http_response_code());
 	}
 
 	public function testFeatureReadGeneratesCsrfTokenExactlyOnce(): void {
@@ -278,7 +333,7 @@ final class ClientStackAuthorizationEditorsCoverageTest extends TestCase {
 		$admin = $this->createStub(IAuthorizationAudienceAdministrationService::class);
 		$admin->method('getGroupView')->willReturn([]);
 		$display = $this->createGroupsDisplay($this->authorization(), $admin, null, $this->session(false));
-		self::assertStringContainsString('rejected', $display->getOutput());
-		self::assertSame(403, http_response_code());
+		self::assertSame('', $display->getOutput());
+		self::assertSame(500, http_response_code());
 	}
 }

@@ -17,6 +17,7 @@
 
 namespace Base3\ClientStack\Test\Display;
 
+use Base3\CoreFoundation\Api\IAssetResolver;
 use Base3\CoreFoundation\Api\IClassMap;
 use Base3\CoreFoundation\Api\IMvcView;
 use Base3\CoreFoundation\Api\IRequest;
@@ -45,7 +46,8 @@ final class JobsAdminDisplaySecurityTest extends TestCase {
 			$this->createStub(ILinkTargetService::class),
 			$authorization,
 			$session,
-			$translation
+			$translation,
+			$this->createStub(IAssetResolver::class)
 		);
 	}
 

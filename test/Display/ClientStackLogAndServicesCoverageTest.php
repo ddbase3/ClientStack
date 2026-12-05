@@ -18,11 +18,11 @@
 namespace Base3\ClientStack\Test\Display;
 
 use Base3\CoreFoundation\Api\IContainer;
+use Base3\CoreFoundation\Api\IAssetResolver;
 use Base3\CoreFoundation\Api\IMvcView;
 use Base3\CoreFoundation\Api\IRequest;
 use Base3\CoreFoundation\Authorization\Api\IAuthorizationService;
 use Base3\CoreFoundation\Authorization\Dto\AuthorizationDecision;
-use Base3\CoreFoundation\Configuration\Api\IConfiguration;
 use Base3\CoreFoundation\LinkTarget\Api\ILinkTargetService;
 use Base3\CoreFoundation\Logger\Api\ILogger;
 use Base3\ClientStack\Display\LogAdminDisplay;
@@ -53,8 +53,10 @@ final class ClientStackLogAndServicesCoverageTest extends TestCase {
 	private function logDisplay(bool $allowed, IRequest $request, ILogger $logger, array &$values): LogAdminDisplay {
 		$link = $this->createStub(ILinkTargetService::class);
 		$link->method('getLink')->willReturn('/base3/logs?out=json');
+		$assets = $this->createStub(IAssetResolver::class);
+		$assets->method('resolve')->willReturnCallback(static fn(string $path): string => '/asset/' . $path);
 		return new LogAdminDisplay($request, $this->view($values),
-			$this->createStub(IConfiguration::class), $logger, $link, $this->authorization($allowed));
+			$assets, $logger, $link, $this->authorization($allowed));
 	}
 
 	public function testServicesDisplayRejectsFeatureDenialBeforeLookingUpServices(): void {
@@ -62,7 +64,7 @@ final class ClientStackLogAndServicesCoverageTest extends TestCase {
 		$container->expects(self::never())->method('get');
 		$view = $this->createMock(IMvcView::class);
 		$view->expects(self::never())->method('loadTemplate');
-		$display = new ServicesAdminDisplay($container, $view, $this->authorization(false));
+		$display = new ServicesAdminDisplay($container, $view, $this->authorization(false), $this->createStub(IAssetResolver::class));
 		self::assertSame('servicesadmindisplay', $display::getName());
 		self::assertSame('', $display->getOutput());
 		self::assertSame(403, http_response_code());
@@ -75,16 +77,20 @@ final class ClientStackLogAndServicesCoverageTest extends TestCase {
 		$container->method('get')->willReturnCallback(
 			static fn(string $name): ?object => $name === IContainer::class ? $service : null
 		);
-		$display = new ServicesAdminDisplay($container, $this->view($values), $this->authorization(true));
+		$assets = $this->createStub(IAssetResolver::class);
+		$assets->method('resolve')->willReturnCallback(static fn(string $path): string => '/asset/' . $path);
+		$display = new ServicesAdminDisplay($container, $this->view($values), $this->authorization(true), $assets);
 		self::assertSame('view-ok', $display->getOutput('html'));
 		self::assertSame([['interface' => IContainer::class, 'service' => \stdClass::class]], $values['services']);
+		self::assertSame('/asset/plugin/ClientStack/assets/modulargrid/index.js', $values['modularGridJsUrl']);
+		self::assertSame('/asset/plugin/ClientStack/assets/modulargrid/styles/modulargrid.css', $values['modularGridCssUrl']);
 		self::assertStringContainsString('ServicesAdminDisplay', $display->getHelp());
 		$display->setData(['ignored' => true]);
 	}
 
 	public function testServicesDisplayHandlesEmptyContainer(): void {
 		$values = [];
-		$display = new ServicesAdminDisplay($this->createStub(IContainer::class), $this->view($values), $this->authorization(true));
+		$display = new ServicesAdminDisplay($this->createStub(IContainer::class), $this->view($values), $this->authorization(true), $this->createStub(IAssetResolver::class));
 		self::assertSame('view-ok', $display->getOutput());
 		self::assertSame([], $values['services']);
 	}
@@ -104,6 +110,7 @@ final class ClientStackLogAndServicesCoverageTest extends TestCase {
 		$display = $this->logDisplay(true, $this->createStub(IRequest::class), $this->createStub(ILogger::class), $values);
 		self::assertSame('view-ok', $display->getOutput());
 		self::assertSame('/base3/logs?out=json', $values['endpoint']);
+		self::assertSame('/asset/plugin/ClientStack/assets/modulargrid/index.js', $values['modularGridJsUrl']);
 		self::assertStringContainsString('log viewer', $display->getHelp());
 		$display->setData(['ignored' => true]);
 	}
@@ -126,7 +133,7 @@ final class ClientStackLogAndServicesCoverageTest extends TestCase {
 		$logger = $this->createMock(ILogger::class);
 		$logger->method('getScopes')->willReturn(['zeta', 'alpha']);
 		$logger->expects(self::once())->method('getLogs')->with('alpha', 1, true)
-			->willReturn([['level' => 'ERROR', 'log' => 'oops']]);
+			->willReturn([['id' => '9007199254740993', 'level' => 'ERROR', 'log' => 'oops']]);
 		$values = [];
 		$display = $this->logDisplay(true, $request, $logger, $values);
 		$response = json_decode($display->getOutput('json'), true, 512, JSON_THROW_ON_ERROR);
@@ -136,6 +143,7 @@ final class ClientStackLogAndServicesCoverageTest extends TestCase {
 		self::assertSame(1, $response['data']['num']);
 		self::assertSame('error', $response['data']['logs'][0]['level']);
 		self::assertSame('oops', $response['data']['logs'][0]['log']);
+		self::assertSame(['alpha', '9007199254740993'], json_decode($response['data']['logs'][0]['id'], true, 512, JSON_THROW_ON_ERROR));
 	}
 
 	public function testLogTailClampsMaximumAndPreservesValidScope(): void {

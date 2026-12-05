@@ -175,31 +175,30 @@
 			return;
 		}
 		const current = readConfig(row);
-		function sync() {
-			const data = {};
-			for (const input of container.querySelectorAll('[data-criterion-property]')) {
-				const type = input.dataset.criterionType;
-				if (type === 'boolean') data[input.dataset.criterionProperty] = input.checked;
-				else if (input.value.trim() !== '') {
-					if (type === 'array') {
-						const itemType = (properties[input.dataset.criterionProperty].items || {}).type;
-						data[input.dataset.criterionProperty] = input.value.split(',').map((v) => v.trim()).filter(Boolean)
-							.map((v) => itemType === 'integer' ? Number(v) : v);
-					} else if (type === 'integer' || type === 'number') data[input.dataset.criterionProperty] = Number(input.value);
-					else data[input.dataset.criterionProperty] = input.value.trim();
-				}
-			}
+		function sync(input) {
+			const data = readConfig(row);
+			const property = input.dataset.criterionProperty;
+			const type = input.dataset.criterionType;
+			if (type === 'boolean') data[property] = input.checked;
+			else if (input.value.trim() === '') delete data[property];
+			else if (type === 'array') {
+				const itemType = (properties[property].items || {}).type;
+				data[property] = input.value.split(',').map(v => v.trim()).filter(Boolean)
+					.map(v => itemType === 'integer' ? Number(v) : v);
+			} else if (type === 'integer' || type === 'number') data[property] = Number(input.value);
+			else data[property] = input.value.trim();
 			area.value = JSON.stringify(data);
 		}
 		for (const [prop, definition] of Object.entries(properties)) {
 			const displayName = String(definition.title || prop);
 			const field = fieldInput(prop, displayName, {...definition, required: (schema.required || []).includes(prop)}, current[prop], editor.dataset.arrayPlaceholder);
 			container.append(field);
-			field.addEventListener('input', sync);
-			field.addEventListener('change', sync);
+			const input = field.querySelector('[data-criterion-property]');
+			field.addEventListener('input', () => sync(input));
+			field.addEventListener('change', () => sync(input));
+			if (reset) sync(input);
 		}
 		schemaText.textContent = Object.keys(properties).length ? editor.dataset.schemaFieldsHint : editor.dataset.schemaNoFields;
-		sync();
 	}
 	function configureRow(editor, row, reset = false) {
 		const kind = row.querySelector('[data-audience-kind]').value;

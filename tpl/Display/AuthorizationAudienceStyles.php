@@ -1,5 +1,6 @@
 <style>
 .base3-authorization-editor {background:#fff;border:1px solid #d6d6d6;border-radius:6px;padding:18px;color:#333;max-width:100%;}
+.base3-authorization-editor.base3-audience-dialog-editor {background:transparent;border:0;padding:0;}
 .base3-authorization-editor h3 {margin:0 0 10px;font-size:1.2em;}
 .base3-authorization-editor fieldset {border:1px solid #dedede;border-radius:6px;padding:16px;margin:16px 0;min-width:0;}
 .base3-authorization-editor legend {font-size:1em;font-weight:600;padding:0 6px;margin-bottom:0;}
@@ -57,31 +58,8 @@
 .base3-authorization-editor [data-audience-error] {border:1px solid #b44;padding:8px;color:#822;}
 .base3-authorization-editor [aria-busy="true"] {opacity:.75;}
 .base3-authorization-editor button {white-space:nowrap;}
-.base3-authorization-editor .base3-group-heading {display:flex;align-items:start;justify-content:space-between;gap:12px;margin:8px 0 14px;}
-.base3-authorization-editor .base3-group-heading .base3-group-summary {margin:0;flex:1;min-width:0;}
-.base3-authorization-editor .base3-group-delete {
-	flex:none;
-	background-color:#fff !important;
-	background-image:none !important;
-	color:#852525 !important;
-	border:1px solid #b85a5a !important;
-}
-.base3-authorization-editor .base3-group-delete:hover,
-.base3-authorization-editor .base3-group-delete:focus-visible {
-	background-color:#fff1f1 !important;
-	background-image:none !important;
-	color:#721717 !important;
-	border-color:#852525 !important;
-}
-.base3-authorization-editor .base3-group-delete:focus-visible {outline:2px solid #225cb0;outline-offset:2px;}
 .base3-authorization-editor .base3-group-summary {font-size:13px;color:#555;margin:6px 0 12px;overflow-wrap:anywhere;}
 .base3-authorization-editor .base3-group-summary code,.base3-authorization-editor .base3-audience-hint code {overflow-wrap:anywhere;white-space:normal;}
-.base3-authorization-editor .base3-action-row {display:grid;grid-template-columns:repeat(2,minmax(0,320px)) max-content;gap:12px 16px;align-items:end;margin:14px 0;}
-.base3-authorization-editor .base3-action-row label {display:flex;flex-direction:column;gap:5px;min-width:0;}
-.base3-authorization-editor .base3-action-row input {width:100%;max-width:100%;min-width:0;min-height:36px;box-sizing:border-box;padding:7px 9px;}
-.base3-authorization-editor .base3-action-row > button {justify-self:start;}
-.base3-authorization-editor .base3-section {border-top:1px solid #eee;margin-top:18px;padding-top:16px;}
-.base3-authorization-editor .base3-section > select {display:block;max-width:360px;width:100%;margin-top:6px;}
 .base3-authorization-editor [role="status"] {padding:6px;}
 /* React to the tab's actual width, not only the browser viewport. */
 @container (max-width:760px) {
@@ -101,7 +79,6 @@
 		grid-template-areas:"kind target" ". config" ". remove";
 	}
 	.base3-audience-row > [data-audience-remove] {justify-self:start;margin-top:2px;}
-	.base3-authorization-editor .base3-action-row {grid-template-columns:repeat(2,minmax(0,1fr));}
 	.base3-audience-row[data-kind="expression"] {grid-template-areas:"kind target" ". remove";}
 }
 @media(max-width:540px) {
@@ -110,8 +87,6 @@
 	.base3-audience-row {grid-template-columns:minmax(0,1fr);grid-template-areas:"kind" "target" "config" "remove";row-gap:10px;}
 	.base3-audience-row > .base3-audience-kind,.base3-audience-row > .base3-audience-target {max-width:100%;}
 	.base3-audience-properties {grid-template-columns:minmax(0,1fr);}
-	.base3-authorization-editor .base3-action-row {grid-template-columns:minmax(0,1fr);}
-	.base3-authorization-editor .base3-group-heading {flex-direction:column;align-items:start;}
 	.base3-audience-row[data-kind="expression"] {grid-template-areas:"kind" "target" "remove";}
 }
 </style>

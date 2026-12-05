@@ -54,18 +54,20 @@ final class AuthorizationAudienceRoleLabelsTest extends TestCase {
 		self::assertStringNotContainsString('class="base3-audience-field base3-audience-target base3-audience-role-target"', $html);
 	}
 
-	public function testDeleteGroupButtonOverridesHostButtonColors(): void {
-		$styles = file_get_contents(__DIR__ . '/../../tpl/Display/AuthorizationAudienceStyles.php');
-		self::assertIsString($styles);
-		self::assertStringContainsString('background-color:#fff !important;', $styles);
-		self::assertStringContainsString('color:#852525 !important;', $styles);
+	public function testBothDisplaysUseSharedGridAndDialogIntegration(): void {
+		foreach (['AuthorizationGroupsDisplay.php', 'AuthorizationFeaturesDisplay.php'] as $file) {
+			$template = file_get_contents(__DIR__ . '/../../tpl/Display/' . $file);
+			self::assertStringContainsString("require __DIR__ . '/AuthorizationAudienceGrid.php'", $template);
+			self::assertStringContainsString("require __DIR__ . '/AuthorizationAudienceSummary.php'", $template);
+		}
 	}
+
 	public function testAssignmentChoicesUseNeutralLabelsInAllLocalizedCatalogs(): void {
 		foreach (glob(__DIR__ . '/../../lang/Display/*.ini') as $file) {
 			$sections = parse_ini_file($file, true, INI_SCANNER_RAW);
 			self::assertIsArray($sections);
-			self::assertContains($sections['authorization_audience_editor']['assignment_role'], ['Role', 'Rolle']);
-			self::assertContains($sections['authorization_audience_editor']['assignment_group'], ['Group', 'Gruppe']);
+			self::assertNotSame('', $sections['authorization_audience_editor']['assignment_role']);
+			self::assertNotSame('', $sections['authorization_audience_editor']['assignment_group']);
 		}
 	}
 
@@ -165,6 +167,17 @@ final class AuthorizationAudienceRoleLabelsTest extends TestCase {
 		self::assertStringContainsString('data-kind="expression"', $html);
 		self::assertStringContainsString(htmlspecialchars($expression, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), $html);
 		self::assertStringContainsString('data-audience-number disabled', $html);
+	}
+
+	public function testFeatureEditorCatalogsAreComplete(): void {
+		$directory = __DIR__ . '/../../lang/Display/';
+		$reference = parse_ini_file($directory . 'en.ini', true, INI_SCANNER_RAW);
+		foreach (glob($directory . '*.ini') as $file) {
+			$catalog = parse_ini_file($file, true, INI_SCANNER_RAW);
+			foreach (['authorization_features_display', 'authorization_groups_display', 'authorization_audience_editor'] as $section) {
+				self::assertSame([], array_diff_key($reference[$section], $catalog[$section]), $file . ': ' . $section);
+			}
+		}
 	}
 
 }

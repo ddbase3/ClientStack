@@ -112,25 +112,24 @@ final class StateStoreAdminDisplay implements IDisplay {
 		}
 
 		private function handleJson(bool $final = false): string {
+				$flags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR;
+
 				try {
-						$response = $this->buildJsonResponse();
+						$json = json_encode($this->buildJsonResponse(), $flags);
 				}
 				catch(Throwable $e) {
-						$response = [
+						$json = json_encode([
 								'ok' => false,
 								'error' => 'State store request failed.',
 								'details' => $e->getMessage(),
-						];
+						], $flags | JSON_INVALID_UTF8_SUBSTITUTE);
 				}
 
 				if($final && !headers_sent()) {
 						header('Content-Type: application/json; charset=utf-8');
 				}
 
-				return (string) json_encode(
-						$response,
-						JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT
-				);
+				return $json;
 		}
 
 		/**
@@ -204,7 +203,7 @@ final class StateStoreAdminDisplay implements IDisplay {
 		 * @return array<string, string>
 		 */
 		private function normalizeSort(mixed $sortPayload): array {
-				$allowedKeys = ['key', 'type', 'value_preview', 'updated_at', 'expires_at', 'expires_state'];
+				$allowedKeys = ['key', 'type', 'value_preview', 'stored_value_preview', 'updated_at', 'expires_at', 'expires_state'];
 
 				$sort = [
 						'key' => 'key',
@@ -222,12 +221,12 @@ final class StateStoreAdminDisplay implements IDisplay {
 						return $sort;
 				}
 
-				$key = isset($first['key']) ? (string) $first['key'] : 'key';
+				$key = isset($first['key']) && is_scalar($first['key']) ? (string) $first['key'] : 'key';
 				if(!in_array($key, $allowedKeys, true)) {
 						$key = 'key';
 				}
 
-				$dir = isset($first['dir']) ? strtolower((string) $first['dir']) : 'asc';
+				$dir = isset($first['dir']) && is_scalar($first['dir']) ? strtolower((string) $first['dir']) : 'asc';
 				$dir = $dir === 'desc' ? 'desc' : 'asc';
 
 				return [
@@ -274,32 +273,38 @@ final class StateStoreAdminDisplay implements IDisplay {
 		 * @return array<string, mixed>
 		 */
 		private function buildPageResponse(array $request): array {
-				$rows = $this->loadRows();
-				$filteredRows = [];
+				$this->requireDatabaseConnection();
 
-				foreach($rows as $row) {
-						if(!$this->matchesSearch($row, $request['search'])) {
-								continue;
-						}
+				// Keep the large stored values inside the database. Only the requested page
+				// of bounded previews crosses the connection; record() loads one full value.
+				$source = $this->buildListSource();
+				$where = $this->buildListWhere($request);
+				$total = (int) $this->database->scalarQuery("SELECT COUNT(*) FROM ($source) AS entries $where");
+				$this->requireSuccessfulQuery();
 
-						if(!$this->matchesFilters($row, $request['filters'])) {
-								continue;
-						}
-
-						$filteredRows[] = $row;
-				}
-
-				usort(
-						$filteredRows,
-						fn(array $a, array $b) => $this->compareRows($a, $b, $request['sort'])
-				);
-
-				$total = count($filteredRows);
 				$page = (int) $request['page'];
 				$pageSize = (int) $request['pageSize'];
-				$totalPages = $pageSize > 0 ? (int) ceil($total / $pageSize) : 0;
-				$offset = max(0, ($page - 1) * $pageSize);
-				$data = array_slice($filteredRows, $offset, $pageSize);
+				$totalPages = (int) ceil($total / $pageSize);
+				$data = [];
+				if($page <= $totalPages) {
+						$offset = ($page - 1) * $pageSize;
+						$preview = $this->listPreviewExpression('`value_text`');
+						$rawPreview = $this->listPreviewExpression('`raw_value`');
+						$sort = $request['sort'];
+						// normalizeSort() allowlists the identifier and direction.
+						$order = '`' . $sort['key'] . '` ' . strtoupper($sort['dir']);
+						if($sort['key'] !== 'key') {
+								$order .= ', `key` ' . strtoupper($sort['dir']);
+						}
+						$sql = "SELECT `key`, `type`, `updated_at`, `expires_at`, `expires_state`,
+								$preview AS `value_preview`, $rawPreview AS `stored_value_preview`
+								FROM ($source) AS entries $where ORDER BY $order LIMIT $pageSize OFFSET $offset";
+						$rows = $this->database->multiQuery($sql);
+						$this->requireSuccessfulQuery();
+						foreach($rows as $row) {
+								$data[] = $this->normalizeListRow($row);
+						}
+				}
 
 				return [
 						'ok' => true,
@@ -310,7 +315,7 @@ final class StateStoreAdminDisplay implements IDisplay {
 						'pageSize' => $pageSize,
 						'total' => $total,
 						'totalPages' => $totalPages,
-						'hasMore' => ($offset + $pageSize) < $total,
+						'hasMore' => $page < $totalPages,
 						'nextCursor' => null,
 						'appliedSearch' => $request['search'],
 						'appliedSort' => [$request['sort']],
@@ -368,7 +373,7 @@ final class StateStoreAdminDisplay implements IDisplay {
 						return $this->buildErrorResponse('Invalid state store id.', 'save');
 				}
 
-				if($this->loadRow($key) === null) {
+				if(!$this->recordExists($key)) {
 						return $this->buildErrorResponse('State store entry not found.', 'save');
 				}
 
@@ -407,7 +412,7 @@ final class StateStoreAdminDisplay implements IDisplay {
 						return $this->buildErrorResponse('Invalid state store id.', 'delete');
 				}
 
-				if($this->loadRow($key) === null) {
+				if(!$this->recordExists($key)) {
 						return $this->buildErrorResponse('State store entry not found.', 'delete');
 				}
 
@@ -426,43 +431,104 @@ final class StateStoreAdminDisplay implements IDisplay {
 				];
 		}
 
+		private function requireDatabaseConnection(): void {
+				$this->database->connect();
+				if(!$this->database->connected()) {
+						throw new RuntimeException('Database connection could not be established.');
+				}
+		}
+
+		private function requireSuccessfulQuery(): void {
+				if($this->database->isError()) {
+						throw new RuntimeException('State store database query failed.');
+				}
+		}
+
 		/**
-		 * @return array<int, array<string, mixed>>
+		 * SQL projection shared by counting and fetching a filtered list page.
+		 * JSON functions are evaluated on valid JSON only (MySQL/MariaDB).
 		 */
-		private function loadRows(): array {
-				$sql = "
-						SELECT
-								`key`,
-								`value`,
-								`updated_at`,
-								`expires_at`
-						FROM
-								`base3_statestore`
-				";
+		private function buildListSource(): string {
+				$jsonType = "CASE WHEN JSON_VALID(`value`) = 1 THEN JSON_TYPE(`value`) ELSE 'RAW' END";
+				$expires = $this->quote(date('Y-m-d H:i:s'));
+				return "SELECT `key`, `updated_at`, `expires_at`, `value` AS `raw_value`,
+						CASE ($jsonType)
+								WHEN 'STRING' THEN 'string'
+								WHEN 'INTEGER' THEN 'int'
+								WHEN 'DOUBLE' THEN 'float'
+								WHEN 'DECIMAL' THEN 'float'
+								WHEN 'BOOLEAN' THEN 'bool'
+								WHEN 'ARRAY' THEN 'array'
+								WHEN 'OBJECT' THEN 'array'
+								WHEN 'NULL' THEN 'null'
+								ELSE 'raw'
+						END AS `type`,
+						CASE WHEN ($jsonType) = 'STRING' THEN JSON_UNQUOTE(`value`) ELSE `value` END AS `value_text`,
+						CASE WHEN `expires_at` IS NULL THEN 'persistent'
+								WHEN `expires_at` < $expires THEN 'expired' ELSE 'active' END AS `expires_state`
+						FROM `base3_statestore`";
+		}
 
-				$rows = $this->database->multiQuery($sql);
+		private function listPreviewExpression(string $expression): string {
+				return "CASE WHEN CHAR_LENGTH($expression) > 220 THEN CONCAT(LEFT($expression, 219), '…') ELSE $expression END";
+		}
 
-				if(!is_array($rows)) {
-						return [];
+		/** @param array<string, mixed> $request Normalized list request. */
+		private function buildListWhere(array $request): string {
+				$clauses = [];
+				if($request['search'] !== '') {
+						$needle = $this->quote($request['search']);
+						$fields = ['key', 'type', 'value_text', 'raw_value', 'updated_at', 'expires_at', 'expires_state'];
+						$clauses[] = '(' . implode(' OR ', array_map(
+								static fn(string $field): string => "LOCATE(LOWER($needle), LOWER(COALESCE(`$field`, ''))) > 0",
+								$fields
+						)) . ')';
 				}
-
-				$result = [];
-
-				foreach($rows as $row) {
-						if(!is_array($row)) {
-								continue;
+				$filters = $request['filters'];
+				if($filters['key'] !== '') {
+						$needle = $this->quote($filters['key']);
+						$clauses[] = "LOCATE(LOWER($needle), LOWER(`key`)) > 0";
+				}
+				foreach(['type', 'expires_state'] as $field) {
+						if($filters[$field] !== '') {
+								$clauses[] = "`$field` = " . $this->quote($filters[$field]);
 						}
-
-						$result[] = $this->normalizeRow($row);
 				}
+				return $clauses ? 'WHERE ' . implode(' AND ', $clauses) : '';
+		}
 
-				return $result;
+		/** @param array<string, mixed> $row Bounded SQL list projection. */
+		private function normalizeListRow(array $row): array {
+				$key = $this->readRowString($row, 'key');
+				$type = $this->readRowString($row, 'type');
+				$expiresAt = $this->readRowString($row, 'expires_at');
+				$expiresState = $this->readRowString($row, 'expires_state');
+				return [
+						'id' => $this->encodeId($key),
+						'key' => $key,
+						'type' => $type,
+						'value_preview' => $this->readRowString($row, 'value_preview'),
+						'stored_value_preview' => $this->readRowString($row, 'stored_value_preview'),
+						'updated_at' => $this->readRowString($row, 'updated_at'),
+						'expires_at' => $expiresAt,
+						'expires_state' => $expiresState,
+						'expires_label' => $this->formatExpiresLabel($expiresAt, $expiresState),
+				];
+		}
+
+		private function recordExists(string $key): bool {
+				$this->requireDatabaseConnection();
+				$found = $this->database->scalarQuery("SELECT 1 FROM `base3_statestore` WHERE `key` = " . $this->quote($key) . " LIMIT 1");
+				$this->requireSuccessfulQuery();
+				return $found !== null;
 		}
 
 		/**
 		 * @return array<string, mixed>|null
 		 */
 		private function loadRow(string $key): ?array {
+				$this->requireDatabaseConnection();
+
 				$sql = "
 						SELECT
 								`key`,
@@ -477,6 +543,7 @@ final class StateStoreAdminDisplay implements IDisplay {
 				";
 
 				$row = $this->database->singleQuery($sql);
+				$this->requireSuccessfulQuery();
 
 				if(!is_array($row)) {
 						return null;
@@ -555,7 +622,8 @@ final class StateStoreAdminDisplay implements IDisplay {
 						LIMIT 1
 				";
 
-				$this->database->multiQuery($sql);
+				$this->database->nonQuery($sql);
+				$this->requireSuccessfulQuery();
 		}
 
 		private function deleteValue(string $key): void {
@@ -567,75 +635,8 @@ final class StateStoreAdminDisplay implements IDisplay {
 						LIMIT 1
 				";
 
-				$this->database->multiQuery($sql);
-		}
-
-		/**
-		 * @param array<string, mixed> $a
-		 * @param array<string, mixed> $b
-		 * @param array<string, string> $sort
-		 */
-		private function compareRows(array $a, array $b, array $sort): int {
-				$key = $sort['key'] ?? 'key';
-				$dir = $sort['dir'] ?? 'asc';
-
-				$aValue = (string) ($a[$key] ?? '');
-				$bValue = (string) ($b[$key] ?? '');
-
-				$result = strnatcasecmp($aValue, $bValue);
-
-				if($result === 0) {
-						$result = strnatcasecmp((string) ($a['key'] ?? ''), (string) ($b['key'] ?? ''));
-				}
-
-				return $dir === 'desc' ? -$result : $result;
-		}
-
-		/**
-		 * @param array<string, mixed> $row
-		 */
-		private function matchesSearch(array $row, string $search): bool {
-				if($search === '') {
-						return true;
-				}
-
-				$needle = $this->toLower($search);
-				$haystack = $this->toLower(
-						implode(
-								' ',
-								[
-										(string) ($row['key'] ?? ''),
-										(string) ($row['type'] ?? ''),
-										(string) ($row['value_text'] ?? ''),
-										(string) ($row['stored_value_raw'] ?? ''),
-										(string) ($row['updated_at'] ?? ''),
-										(string) ($row['expires_at'] ?? ''),
-										(string) ($row['expires_state'] ?? ''),
-								]
-						)
-				);
-
-				return strpos($haystack, $needle) !== false;
-		}
-
-		/**
-		 * @param array<string, mixed> $row
-		 * @param array<string, string> $filters
-		 */
-		private function matchesFilters(array $row, array $filters): bool {
-				if($filters['key'] !== '' && strpos($this->toLower((string) $row['key']), $this->toLower($filters['key'])) === false) {
-						return false;
-				}
-
-				if($filters['type'] !== '' && (string) $row['type'] !== $filters['type']) {
-						return false;
-				}
-
-				if($filters['expires_state'] !== '' && (string) $row['expires_state'] !== $filters['expires_state']) {
-						return false;
-				}
-
-				return true;
+				$this->database->nonQuery($sql);
+				$this->requireSuccessfulQuery();
 		}
 
 		private function detectValueType(mixed $value): string {
@@ -852,19 +853,11 @@ final class StateStoreAdminDisplay implements IDisplay {
 		}
 
 		private function shorten(string $value, int $maxLength): string {
-				if(function_exists('mb_strlen') && function_exists('mb_substr')) {
-						if(mb_strlen($value) <= $maxLength) {
-								return $value;
-						}
-
-						return mb_substr($value, 0, $maxLength - 1) . '…';
+				if(preg_match('/\A(.{' . ($maxLength - 1) . '}).{2}/us', $value, $matches) === 1) {
+						return $matches[1] . '…';
 				}
 
-				if(strlen($value) <= $maxLength) {
-						return $value;
-				}
-
-				return substr($value, 0, $maxLength - 1) . '…';
+				return $value;
 		}
 
 		private function encodeId(string $key): string {
@@ -1018,14 +1011,6 @@ final class StateStoreAdminDisplay implements IDisplay {
 						'mode' => $mode,
 						'error' => $message,
 				];
-		}
-
-		private function toLower(string $value): string {
-				if(function_exists('mb_strtolower')) {
-						return mb_strtolower($value);
-				}
-
-				return strtolower($value);
 		}
 
 }

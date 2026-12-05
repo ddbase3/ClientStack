@@ -17,6 +17,7 @@
 
 namespace Base3\ClientStack\Test\Display;
 
+use Base3\CoreFoundation\Api\IAssetResolver;
 use Base3\CoreFoundation\Api\IClassMap;
 use Base3\CoreFoundation\Api\IMvcView;
 use Base3\CoreFoundation\Api\IRequest;
@@ -46,7 +47,9 @@ final class JobsAdminAdditionalCoverageTest extends TestCase {
 		$auth->method('decide')->willReturn(AuthorizationDecision::allow());
 		$translation = $this->createStub(ITranslation::class);
 		$translation->method('translate')->willReturn('Rejected');
-		return new JobsAdminDisplay($classmap, $view, $request, $config, $links, $auth, $session, $translation);
+		$assets = $this->createStub(IAssetResolver::class);
+		$assets->method('resolve')->willReturnCallback(static fn(string $path): string => '/' . $path);
+		return new JobsAdminDisplay($classmap, $view, $request, $config, $links, $auth, $session, $translation, $assets);
 	}
 
 	private function request(array $post, string $method = 'POST'): IRequest {
@@ -79,6 +82,8 @@ final class JobsAdminAdditionalCoverageTest extends TestCase {
 		self::assertSame('job', $assigned['configGroup']);
 		self::assertSame(str_repeat('x', 64), $assigned['csrf']);
 		self::assertSame('/jobs?out=json', $assigned['endpoint']);
+		self::assertSame('/plugin/ClientStack/assets/modulargrid/index.js', $assigned['modularGridJsUrl']);
+		self::assertSame('/plugin/ClientStack/assets/modulargrid/styles/modulargrid.css', $assigned['modularGridCssUrl']);
 		self::assertStringContainsString('job control panel', $display->getHelp());
 		$display->setData(null);
 	}
@@ -200,6 +205,16 @@ final class JobsAdminAdditionalCoverageTest extends TestCase {
 			$config, $this->session());
 		$response = json_decode($display->getOutput('json'), true, 512, JSON_THROW_ON_ERROR);
 		self::assertSame('ok', $response['status']);
+	}
+
+	public function testFailedConfigurationSaveReturnsError(): void {
+		$config = $this->createMock(IConfiguration::class);
+		$config->expects(self::once())->method('persistValue')->willReturn(false);
+		$config->expects(self::once())->method('saveIfDirty')->willReturn(false);
+		$display = $this->display($this->request(['action' => 'set_active', 'job' => 'myjob', 'value' => '1', 'csrf' => str_repeat('x', 64)]),
+			$config, $this->session());
+		$response = json_decode($display->getOutput('json'), true, 512, JSON_THROW_ON_ERROR);
+		self::assertSame('error', $response['status']);
 	}
 
 	public function testBooleanAndKeyNormalizationOnlyAllowExpectedCharacters(): void {

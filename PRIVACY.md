@@ -45,8 +45,9 @@ Whether an individual browser library later performs network requests, uses brow
 
 ### ModularGrid styling
 
-The ModularGrid table border rules and scoped box-sizing rules in the development
-source and deployed CSS only affect presentation. They do not add data
+The ModularGrid zone spacing, uniform table separators, row-group border rules
+and scoped box-sizing rules in the development source and deployed CSS only
+affect presentation. They do not add data
 collection, browser storage, network requests or changes to the DOM. The box
 model is limited to the grid layout and its own menus, including menus mounted
 under the document body.
@@ -147,7 +148,7 @@ Those values can be personal data or authorization metadata. The display is inte
 
 `ServicesAdminDisplay` lists selected BASE3 service interfaces and the concrete implementation class currently bound to each interface.
 
-This is technical runtime metadata. Although it is not normally personal data, it can reveal implementation details useful for system reconnaissance and should be treated as administrative information.
+This is technical runtime metadata. Although it is not normally personal data, it can reveal implementation details useful for system reconnaissance and should be treated as administrative information. The existing authorized HTML response now passes the same interface and implementation names to ModularGrid in the browser. Search, sorting, column visibility and reset operate on this in-memory list. No new endpoint, browser persistence, recipient or retention period is introduced.
 
 ### Agent-flow inspection
 
@@ -480,3 +481,42 @@ The Games settings group only contributes navigation; it does not collect or sto
 ## Phase 5: Modular chatbot reusable consent
 
 The modular chatbot's active approval card allows a user to explicitly select chat-scoped future consent per tool approval, including when several independent requests are pending. A grouped request requires an explicit decision for each tool before submission, and only individually selected reusable approvals carry `metadata.approval_scope=conversation` in the existing `resume_responses` payload. No reusable approval is saved by ClientStack. MissionBay stores the authenticated conversation/tool fingerprint record in its existing `IStateStore` with a 90-day TTL and revokes it on supported conversation deletion. Chat-scoped consent does not bypass current native authorization, tool-input validation or mutation commit guards. All visible UI labels use the module-owned translation catalogs. Deployment storage, backup deletion, and consent scope for anonymous host deployments require verification by the host operator.
+
+
+The ModularGrid zone and footer changes are presentation-only. The shared ActionStatusPlugin moves existing attached action output elements
+without copying or persisting their content. It restores the element on grid
+destruction. Configuration and StateStore use this contribution.
+No new network calls, storage, recipients or data retention are introduced.
+
+### ModularGrid presentation update
+
+ModularGrid filter captions and host layout isolation: the shared search/filter plugins render visible captions in the controls and keep accessible names; native dates and single-input custom controls retain their values and handlers inside a shared field frame. No additional persistence, data collection, storage keys or recipients are introduced. The existing adapter, state and authorization boundaries are unchanged.
+
+
+### Administrative grid layout refinement
+
+The standard administrative table class and shared menu styling change presentation only. Header sort-menu ordering does not add data sources, persistence or recipients.
+
+The existing storage plugins now persist only column keys and user-editable layout preferences (order, width, visibility, pinning) for the `columns` section. Previously stored definition metadata is ignored on restore and replaced by the next ordinary save. No additional storage key, retention mechanism or recipient is introduced.
+
+The compact Bootstrap SVG controls and grouped header menus use bundled local icon paths. They introduce no network requests, external icon providers, telemetry or new storage. Individual text clearing uses the existing search/filter commands and cancels pending updates for the affected field. The administrative table viewport changes only presentation.
+
+### Grid data presentation
+
+The sticky-header shadow, viewport-bounded floating menus, compact row actions and shared cell/status renderers change presentation only. Icons use bundled Bootstrap SVG paths; no external requests, new storage, recipients or additional data collection are introduced.
+
+### StateStore list and live log view
+
+The authorized StateStore list transfers only the selected page of metadata and bounded value previews, including the raw preview. Filtering and sorting occur in the existing database. Opening an individual record still retrieves its complete value. No storage or retention policy changes.
+
+The authorized system-log view reads the existing scoped log tail (normally 100 entries) on initial load and periodically after completion of each request. It temporarily holds that snapshot and optional existing database record identities in grid memory. The search text is applied locally. The same authorization is checked on each server request; HTTP 401/403 clears the displayed snapshot and stops polling. Polling can be paused, is suspended in hidden documents, and stops on grid destruction. No new browser persistence, recipient, external service or log retention is introduced. Host request logging and the active logger's own retention remain host responsibilities.
+
+The Jobs administration grid retains job identifiers, configured/default priority and activation information in the existing browser instance while the authorized page is open. Inline controls use the same existing POST actions and CSRF token; no new recipient, browser persistence, configuration store or job history is introduced. Errors leave the last confirmed values visible; permission withdrawal is rechecked through the existing list request. The tab lifecycle cancels pending client requests and destroys the grid. An aborted client request does not imply rollback of a server write that already completed.
+
+### BASE3 Features grid and record editor
+
+The authorized list includes feature identifiers, labels, descriptions, permissions and direct audience summaries (including native user and role IDs, role labels and group/criterion identifiers). Full criterion configuration and expressions are retrieved in the existing editor only for the selected feature; the user lookup remains the existing authorized, bounded search. Editing uses the existing host administration service, session CSRF token and server-side access checks, including a post-save check. No new browser persistence, recipients or stored datasets are introduced. HTML responses are private and not cacheable; the client clears the list on a denied request and destroys the grid and editor on tab unload. Aborting a request is not a rollback of a committed write. Existing host retention and removal rules remain applicable. The existing catalog-wide replacement operation is retained; this does not add atomic concurrent editing guarantees.
+
+### BASE3 Groups grid
+
+The authorized group inventory contains names, descriptions, code/managed origin, editability, the presence of fixed criteria, editable membership summaries (native IDs, role labels and criterion identifiers), and fallback status. Complete fixed and editable expressions are rendered in the selected group's authorized dialog, not in the grid's data projection. Creation, membership changes, fallback selection and removal use the existing host-owned group service and CSRF-protected same-origin HTML requests. No new recipients, browser persistence, identity store or membership evaluator are introduced. Responses use private no-store caching; denied responses clear the displayed list and close the editor. Unload aborts outstanding requests and destroys the grid and editor. The host's persistence, reference checks, retention and deletion rules remain authoritative. A committed server write cannot be undone by aborting its request; the full-catalog replacement contract has no new cross-request concurrency guarantee.

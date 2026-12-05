@@ -38,6 +38,15 @@ final class AuthorizationAudienceRoleLabelsTestDouble1 {
 					]],
 					'defaultGroup' => ''
 				];
+				$catalog = parse_ini_file(__DIR__ . '/../../lang/Display/en.ini', true, INI_SCANNER_RAW);
+				$section = $display === 'AuthorizationFeaturesDisplay' ? 'authorization_features_display' : 'authorization_groups_display';
+				$this->_['translations'] = array_merge($catalog[$section], $catalog['authorization_audience_editor'], $translations);
+				if ($display === 'AuthorizationFeaturesDisplay') {
+					$this->_['editorFeature'] = $this->_['rows'][0];
+				} else {
+					$this->_['editorMode'] = 'edit';
+					$this->_['editorGroup'] = $this->_['entries'][0];
+				}
 			}
 
 			public function output(): string {

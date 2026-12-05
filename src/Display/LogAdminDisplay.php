@@ -23,7 +23,7 @@ use Base3\CoreFoundation\Authorization\Api\IAuthorizationService;
 use Base3\CoreFoundation\Api\IDisplay;
 use Base3\CoreFoundation\Api\IMvcView;
 use Base3\CoreFoundation\Api\IRequest;
-use Base3\CoreFoundation\Configuration\Api\IConfiguration;
+use Base3\CoreFoundation\Api\IAssetResolver;
 use Base3\CoreFoundation\LinkTarget\Api\ILinkTargetService;
 use Base3\CoreFoundation\Logger\Api\ILogger;
 
@@ -34,7 +34,7 @@ final class LogAdminDisplay implements IDisplay {
 	public function __construct(
 		private readonly IRequest $request,
 		private readonly IMvcView $view,
-		private readonly IConfiguration $config,
+		private readonly IAssetResolver $assetResolver,
 		private readonly ILogger $logger,
 		private readonly ILinkTargetService $linkTargetService,
 		private readonly IAuthorizationService $settingsAuthorization
@@ -64,6 +64,10 @@ final class LogAdminDisplay implements IDisplay {
 		$out = strtolower((string)$out);
 
 		if ($out === 'json') {
+			if ($final && !headers_sent()) {
+				header('Content-Type: application/json; charset=utf-8');
+				header('Cache-Control: no-store');
+			}
 			return $this->handleJson();
 		}
 
@@ -77,6 +81,8 @@ final class LogAdminDisplay implements IDisplay {
 		$endpoint = $this->buildEndpointBase();
 
 		$this->view->assign('endpoint', $endpoint);
+		$this->view->assign('modularGridCssUrl', $this->assetResolver->resolve('plugin/ClientStack/assets/modulargrid/styles/modulargrid.css'));
+		$this->view->assign('modularGridJsUrl', $this->assetResolver->resolve('plugin/ClientStack/assets/modulargrid/index.js'));
 
 		return $this->view->loadTemplate();
 	}
@@ -114,12 +120,17 @@ final class LogAdminDisplay implements IDisplay {
 
 		$out = [];
 		foreach ($logs as $row) {
-			$out[] = [
+			$entry = [
 				'timestamp' => (string)($row['timestamp'] ?? ''),
 				'scope' => (string)($row['scope'] ?? $scope),
 				'level' => strtolower((string)($row['level'] ?? 'info')),
 				'log' => (string)($row['log'] ?? ''),
 			];
+			if (isset($row['id']) && (is_string($row['id']) || is_int($row['id']))) {
+				// IDs are stable within a scope; do not invent IDs for file loggers.
+				$entry['id'] = json_encode([$scope, (string)$row['id']], JSON_THROW_ON_ERROR);
+			}
+			$out[] = $entry;
 		}
 
 		return [
@@ -137,7 +148,7 @@ final class LogAdminDisplay implements IDisplay {
 				'out' => 'json'
 			],
 			[
-				'action' => ''
+				'action' => 'tail'
 			]
 		);
 	}
@@ -147,7 +158,7 @@ final class LogAdminDisplay implements IDisplay {
 			'status' => 'ok',
 			'timestamp' => gmdate('c'),
 			'data' => $data
-		], JSON_UNESCAPED_UNICODE);
+		], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
 	}
 
 	private function jsonError(string $message): string {
@@ -155,6 +166,6 @@ final class LogAdminDisplay implements IDisplay {
 			'status' => 'error',
 			'timestamp' => gmdate('c'),
 			'message' => $message
-		], JSON_UNESCAPED_UNICODE);
+		], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
 	}
 }

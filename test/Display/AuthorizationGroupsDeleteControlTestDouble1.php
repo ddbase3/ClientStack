@@ -44,15 +44,16 @@ final class AuthorizationGroupsDeleteControlTestDouble1 {
 				'defaultGroup' => '',
 				'criterionOptions' => [],
 				'roleOptions' => [],
-				'translations' => [
-					'remove_group' => 'Delete group',
-					'remove_confirm' => 'Delete BASE3 group %s? This cannot be undone.'
-				],
+				'translations' => [],
 				'csrf' => 'test-csrf',
 				'endpoint' => '/admin/groups'
 			];
 
 			public function render(): string {
+				$catalog = parse_ini_file(__DIR__ . '/../../lang/Display/en.ini', true, INI_SCANNER_RAW);
+				$this->_['translations'] = array_merge($catalog['authorization_groups_display'], $catalog['authorization_audience_editor']);
+				$this->_['editorMode'] = 'remove';
+				$this->_['editorGroup'] = $this->_['entries'][0];
 				ob_start();
 				require __DIR__ . '/../../tpl/Display/AuthorizationGroupsDisplay.php';
 				return (string)ob_get_clean();

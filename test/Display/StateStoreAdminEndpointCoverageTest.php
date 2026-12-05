@@ -52,6 +52,7 @@ final class StateStoreAdminEndpointCoverageTest extends TestCase {
 
 	private function database(): IDatabase {
 		$db = $this->createStub(IDatabase::class);
+		$db->method('connected')->willReturn(true);
 		$db->method('escape')->willReturnCallback(static fn(string $value): string => addslashes($value));
 		return $db;
 	}
@@ -67,6 +68,7 @@ final class StateStoreAdminEndpointCoverageTest extends TestCase {
 	public function testFeatureDenialPreventsAllDatabaseQueries(): void {
 		$db = $this->createMock(IDatabase::class);
 		$db->expects(self::never())->method('multiQuery');
+		$db->expects(self::never())->method('connect');
 		$display = $this->display($db, ['mode' => 'page'], false);
 		self::assertSame('statestoreadmindisplay', $display::getName());
 		self::assertSame('', $display->getOutput('json'));
@@ -85,29 +87,61 @@ final class StateStoreAdminEndpointCoverageTest extends TestCase {
 		$display->setData(['ignored' => true]);
 	}
 
-	public function testPageListsStoredRowsAndTheirExpirationState(): void {
-		$db = $this->database();
-		$db->method('multiQuery')->willReturn([
-			['key' => 'task2', 'value' => 'true', 'updated_at' => '2026-01-01', 'expires_at' => ''],
-			['key' => 'task10', 'value' => '{invalid', 'updated_at' => '2026-01-01', 'expires_at' => '2000-01-01']
-		]);
-		$response = $this->json($this->display($db, ['mode' => 'page', 'pageSize' => 1, 'sort' => [['key' => 'key']]]));
+	public function testPageProjectsOnlyBoundedPreviewsAndReportsTotal(): void {
+		$db = $this->createMock(IDatabase::class);
+		$db->method('connected')->willReturn(true);
+		$db->method('escape')->willReturnCallback(static fn(string $value): string => addslashes($value));
+		$db->expects(self::once())->method('scalarQuery')->willReturnCallback(static function(string $sql): int {
+			self::assertStringContainsString('SELECT COUNT(*)', $sql);
+			return 10000;
+		});
+		$db->expects(self::once())->method('multiQuery')->willReturnCallback(static function(string $sql): array {
+			self::assertStringContainsString('ORDER BY `key` ASC LIMIT 1 OFFSET 1', $sql);
+			self::assertStringContainsString('LEFT(`raw_value`, 219)', $sql);
+			self::assertStringContainsString('LEFT(`value_text`, 219)', $sql);
+			return [['key' => 'task2', 'type' => 'bool', 'value_preview' => 'true',
+				'stored_value_preview' => 'true', 'expires_state' => 'persistent']];
+		});
+		$response = $this->json($this->display($db, ['mode' => 'page', 'page' => 2, 'pageSize' => 1, 'sort' => [['key' => 'key']]]));
 		self::assertTrue($response['ok']);
-		self::assertSame(2, $response['total']);
+		self::assertSame(10000, $response['total']);
 		self::assertTrue($response['hasMore']);
+		self::assertCount(1, $response['data']);
 		self::assertSame('task2', $response['data'][0]['key']);
 		self::assertSame('persistent', $response['data'][0]['expires_state']);
+		self::assertArrayNotHasKey('stored_value_raw', $response['data'][0]);
+		self::assertArrayNotHasKey('value_edit', $response['data'][0]);
 	}
 
-	public function testPageFiltersByExpirationStateAndSearch(): void {
-		$db = $this->database();
-		$db->method('multiQuery')->willReturn([
-			['key' => 'queue', 'value' => 'false', 'expires_at' => '2000-01-01'],
-			['key' => 'session', 'value' => 'true', 'expires_at' => '']
-		]);
-		$response = $this->json($this->display($db, ['mode' => 'page', 'search' => 'queue', 'filters' => ['expires_state' => 'expired']]));
+	public function testPageFiltersBeforeLimitingAndSearchesFullValue(): void {
+		$db = $this->createMock(IDatabase::class);
+		$db->method('connected')->willReturn(true);
+		$db->method('escape')->willReturnCallback(static fn(string $value): string => addslashes($value));
+		$check = static function(string $sql): void {
+			self::assertStringContainsString("LOCATE(LOWER('queue'), LOWER(COALESCE(`raw_value`, '')))", $sql);
+			self::assertStringContainsString("`expires_state` = 'expired'", $sql);
+		};
+		$db->expects(self::once())->method('scalarQuery')->willReturnCallback(static function(string $sql) use ($check): int { $check($sql); return 1; });
+		$db->expects(self::once())->method('multiQuery')->willReturnCallback(static function(string $sql) use ($check): array {
+			$check($sql);
+			self::assertStringContainsString('ORDER BY `stored_value_preview` DESC, `key` DESC LIMIT 50 OFFSET 0', $sql);
+			return [['key' => 'queue', 'type' => 'bool', 'value_preview' => 'false', 'expires_state' => 'expired']];
+		});
+		$response = $this->json($this->display($db, ['mode' => 'page', 'search' => 'queue', 'filters' => ['expires_state' => 'expired'], 'sort' => [['key' => 'stored_value_preview', 'dir' => 'desc']]]));
 		self::assertSame(1, $response['total']);
 		self::assertSame('queue', $response['data'][0]['key']);
+	}
+
+	public function testEmptyOrOutOfRangePageDoesNotFetchValues(): void {
+		$db = $this->createMock(IDatabase::class);
+		$db->method('connected')->willReturn(true);
+		$db->method('escape')->willReturnCallback(static fn(string $value): string => addslashes($value));
+		$db->method('scalarQuery')->willReturn(1);
+		$db->expects(self::never())->method('multiQuery');
+		$response = $this->json($this->display($db, ['mode' => 'page', 'page' => 2]));
+		self::assertTrue($response['ok']);
+		self::assertSame([], $response['data']);
+		self::assertFalse($response['hasMore']);
 	}
 
 	public function testInvalidRecordIdIsRejectedBeforeQuery(): void {
@@ -140,7 +174,8 @@ final class StateStoreAdminEndpointCoverageTest extends TestCase {
 
 	public function testSaveValidatesIdentifierAndEntryExistence(): void {
 		$db = $this->createMock(IDatabase::class);
-		$db->expects(self::never())->method('multiQuery');
+		$db->method('connected')->willReturn(true);
+		$db->expects(self::never())->method('nonQuery');
 		$response = $this->json($this->display($db, ['mode' => 'save', 'id' => 'invalid']));
 		self::assertSame('Invalid state store id.', $response['error']);
 		$db->method('singleQuery')->willReturn(null);
@@ -150,9 +185,11 @@ final class StateStoreAdminEndpointCoverageTest extends TestCase {
 
 	public function testSaveRejectsMalformedTypedValueBeforeUpdate(): void {
 		$db = $this->createMock(IDatabase::class);
+		$db->method('connected')->willReturn(true);
 		$db->method('escape')->willReturnCallback(static fn(string $s): string => addslashes($s));
 		$db->method('singleQuery')->willReturn(['key' => 'counter', 'value' => '1']);
-		$db->expects(self::never())->method('multiQuery');
+		$db->method('scalarQuery')->willReturn(1);
+		$db->expects(self::never())->method('nonQuery');
 		$response = $this->json($this->display($db, [
 			'mode' => 'save', 'id' => $this->id('counter'), 'type' => 'int', 'value' => 'not-an-int'
 		]));
@@ -162,9 +199,12 @@ final class StateStoreAdminEndpointCoverageTest extends TestCase {
 
 	public function testSaveUpdatesOnlyTheExistingKeyUsingDatabaseOwner(): void {
 		$db = $this->createMock(IDatabase::class);
+		$db->method('connected')->willReturn(true);
 		$db->method('escape')->willReturnCallback(static fn(string $s): string => addslashes($s));
 		$db->method('singleQuery')->willReturn(['key' => 'counter', 'value' => '7']);
-		$db->expects(self::once())->method('multiQuery')->willReturn([]);
+		$db->method('scalarQuery')->willReturn(1);
+		$db->expects(self::never())->method('multiQuery');
+		$db->expects(self::once())->method('nonQuery');
 		$response = $this->json($this->display($db, [
 			'mode' => 'save', 'id' => $this->id('counter'), 'type' => 'int', 'value' => '8'
 		]));
@@ -176,7 +216,8 @@ final class StateStoreAdminEndpointCoverageTest extends TestCase {
 	public function testSaveFailureDoesNotReportSuccess(): void {
 		$db = $this->database();
 		$db->method('singleQuery')->willReturn(['key' => 'counter', 'value' => '7']);
-		$db->method('multiQuery')->willReturnCallback(static function(): never { throw new \RuntimeException('not writable'); });
+		$db->method('scalarQuery')->willReturn(1);
+		$db->method('nonQuery')->willReturnCallback(static function(): never { throw new \RuntimeException('not writable'); });
 		$response = $this->json($this->display($db, [
 			'mode' => 'save', 'id' => $this->id('counter'), 'type' => 'int', 'value' => '8'
 		]));
@@ -195,12 +236,14 @@ final class StateStoreAdminEndpointCoverageTest extends TestCase {
 
 	public function testDeleteUsesBoundedDatabaseStatement(): void {
 		$db = $this->createMock(IDatabase::class);
+		$db->method('connected')->willReturn(true);
 		$db->method('escape')->willReturnCallback(static fn(string $s): string => addslashes($s));
 		$db->method('singleQuery')->willReturn(['key' => 'queue', 'value' => 'true']);
+		$db->method('scalarQuery')->willReturn(1);
 		$sql = '';
-		$db->expects(self::once())->method('multiQuery')->willReturnCallback(static function(string $query) use (&$sql): array {
+		$db->expects(self::never())->method('multiQuery');
+		$db->expects(self::once())->method('nonQuery')->willReturnCallback(static function(string $query) use (&$sql): void {
 			$sql = $query;
-			return [];
 		});
 		$response = $this->json($this->display($db, ['mode' => 'delete', 'id' => $this->id('queue')]));
 		self::assertTrue($response['ok']);
@@ -212,7 +255,8 @@ final class StateStoreAdminEndpointCoverageTest extends TestCase {
 	public function testDeleteFailureDoesNotReportSuccess(): void {
 		$db = $this->database();
 		$db->method('singleQuery')->willReturn(['key' => 'queue', 'value' => 'true']);
-		$db->method('multiQuery')->willReturnCallback(static function(): never { throw new \RuntimeException('db unavailable'); });
+		$db->method('scalarQuery')->willReturn(1);
+		$db->method('nonQuery')->willReturnCallback(static function(): never { throw new \RuntimeException('db unavailable'); });
 		$response = $this->json($this->display($db, ['mode' => 'delete', 'id' => $this->id('queue')]));
 		self::assertFalse($response['ok']);
 		self::assertStringContainsString('db unavailable', $response['error']);
@@ -220,9 +264,50 @@ final class StateStoreAdminEndpointCoverageTest extends TestCase {
 
 	public function testUnexpectedDatabaseErrorProducesStructuredJsonFailure(): void {
 		$db = $this->database();
+		$db->method('scalarQuery')->willReturn(1);
 		$db->method('multiQuery')->willReturnCallback(static function(): never { throw new \RuntimeException('query failed'); });
 		$response = $this->json($this->display($db, ['mode' => 'page']));
 		self::assertFalse($response['ok']);
 		self::assertSame('State store request failed.', $response['error']);
+	}
+
+	public function testPageConnectsBeforeQueryAndKeepsUnicodePreviewValid(): void {
+		$db = $this->createMock(IDatabase::class);
+		$connected = false;
+		$db->expects(self::once())->method('connect')->willReturnCallback(static function() use (&$connected): void {
+			$connected = true;
+		});
+		$db->method('connected')->willReturnCallback(static function() use (&$connected): bool { return $connected; });
+		$db->method('escape')->willReturnCallback(static fn(string $value): string => addslashes($value));
+		$db->method('scalarQuery')->willReturn(1);
+		$db->expects(self::once())->method('multiQuery')->willReturnCallback(static function() use (&$connected): array {
+			self::assertTrue($connected);
+			return [['key' => 'unicode', 'type' => 'string', 'value_preview' => str_repeat('ä', 219) . '…']];
+		});
+		$response = $this->json($this->display($db, ['mode' => 'page']));
+		self::assertTrue($response['ok']);
+		self::assertSame(str_repeat('ä', 219) . '…', $response['data'][0]['value_preview']);
+	}
+
+	public function testDisconnectedDatabaseFailsBeforeQuery(): void {
+		$db = $this->createMock(IDatabase::class);
+		$db->expects(self::once())->method('connect');
+		$db->method('connected')->willReturn(false);
+		$db->expects(self::never())->method('multiQuery');
+		self::assertFalse($this->json($this->display($db, ['mode' => 'page']))['ok']);
+	}
+
+	public function testReportedDatabaseErrorIsNotAnEmptySuccessfulPage(): void {
+		$db = $this->database();
+		$db->method('multiQuery')->willReturn([]);
+		$db->method('isError')->willReturn(true);
+		self::assertFalse($this->json($this->display($db, ['mode' => 'page']))['ok']);
+	}
+
+	public function testEncodingFailureReturnsStructuredJsonWithoutChangingStoredBytes(): void {
+		$db = $this->database();
+		$db->method('scalarQuery')->willReturn(1);
+		$db->method('multiQuery')->willReturn([['key' => 'invalid', 'value_preview' => "\xFF"]]);
+		self::assertFalse($this->json($this->display($db, ['mode' => 'page']))['ok']);
 	}
 }

@@ -47,7 +47,8 @@ class ServicesAdminDisplay implements IDisplay {
 	public function __construct(
 		private readonly IContainer $container,
 		private readonly IMvcView $view,
-		private readonly IAuthorizationService $settingsAuthorization
+		private readonly IAuthorizationService $settingsAuthorization,
+		private readonly IAssetResolver $assetResolver
 	) {}
 
 	public static function getName(): string {
@@ -96,6 +97,8 @@ class ServicesAdminDisplay implements IDisplay {
 			$services[] = ['interface' => $item, 'service' => $instance::class];
 		}
 		$this->view->assign('services', $services);
+		$this->view->assign('modularGridCssUrl', $this->assetResolver->resolve('plugin/ClientStack/assets/modulargrid/styles/modulargrid.css'));
+		$this->view->assign('modularGridJsUrl', $this->assetResolver->resolve('plugin/ClientStack/assets/modulargrid/index.js'));
 
 		return $this->view->loadTemplate();
 	}

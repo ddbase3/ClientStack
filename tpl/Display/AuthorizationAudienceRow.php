@@ -67,7 +67,10 @@ $esc = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUB
 	<?php endif; ?>
 	<label class="base3-audience-field base3-audience-target" data-audience-criterion-wrap<?php echo $criterionActive ? '' : ' hidden'; ?>><?php echo $esc($t('assignment_criterion', 'Criterion')); ?>
 		<select name="<?php echo $esc($name); ?>[value]" data-audience-criterion<?php echo $criterionActive ? ' required' : ' disabled'; ?>>
-			<option value="" disabled<?php echo !$criterionActive || $value === '' || !in_array($value, array_column($criterionOptions, 'name'), true) ? ' selected' : ''; ?>><?php echo $esc($t('criterion_placeholder', 'Select a criterion')); ?></option>
+			<option value="" disabled<?php echo !$criterionActive || $value === '' ? ' selected' : ''; ?>><?php echo $esc($t('criterion_placeholder', 'Select a criterion')); ?></option>
+			<?php if ($criterionActive && $value !== '' && !in_array($value, array_column($criterionOptions, 'name'), true)): ?>
+				<option value="<?php echo $esc($value); ?>" selected><?php echo $esc($value); ?></option>
+			<?php endif; ?>
 			<?php foreach ($criterionOptions as $criterion): ?>
 				<?php
 				$criterionName = (string)$criterion['name'];

@@ -1,361 +1,102 @@
-<?php $logAdminId = 'clientstack-log-' . bin2hex(random_bytes(6)); ?>
-
-<div id="<?php echo $logAdminId; ?>" class="clientstack-log">
-        <h3>System Log</h3>
-
-        <div class="log-meta">
-                <div><strong>Quelle:</strong> <span class="mono">ILogger::getLogs()</span></div>
-                <div><strong>Letztes Update:</strong> <span id="log-lastupdate" class="mono">–</span></div>
-        </div>
-
-        <div class="log-actions">
-                <label class="log-scope">
-                        Scope:
-                        <select id="log-scope"></select>
-                </label>
-
-                <button type="button" data-log-refresh>Jetzt aktualisieren</button>
-
-                <label class="log-autorefresh">
-                        <input type="checkbox" id="log-autorefresh" checked>
-                        Auto-Refresh (3s)
-                </label>
-
-                <label id="log-loading">Bitte warten…</label>
-        </div>
-
-        <div class="log-tablewrap">
-                <table class="log-table">
-                        <thead>
-                                <tr>
-                                        <th>Zeit</th>
-                                        <th>Scope</th>
-                                        <th>Level</th>
-                                        <th>Log</th>
-                                </tr>
-                        </thead>
-                        <tbody id="log-body">
-                                <tr><td colspan="4" class="log-muted">–</td></tr>
-                        </tbody>
-                </table>
-        </div>
-</div>
-
-<style>
-.clientstack-log {
-        background: #ffffff;
-        border: 1px solid #d6d6d6;
-        padding: 16px;
-        border-radius: 4px;
-        max-width: 100%;
-        font-family: Arial, sans-serif;
-        color: #333;
-}
-
-.clientstack-log h3 {
-        margin-top: 0;
-        margin-bottom: 12px;
-        font-size: 1.1em;
-}
-
-.log-meta {
-        margin-bottom: 12px;
-        font-size: 13px;
-        color: #555;
-        display: flex;
-        gap: 18px;
-        flex-wrap: wrap;
-}
-
-.mono {
-        font-family: Consolas, monospace;
-}
-
-.log-actions {
-        display: flex;
-        gap: 10px;
-        align-items: center;
-        margin-bottom: 12px;
-        flex-wrap: wrap;
-}
-
-.log-actions button {
-        padding: 8px 16px;
-        border: 1px solid #ccc;
-        background: #f0f0f0;
-        color: #333;
-        border-radius: 4px;
-        cursor: pointer;
-        font-size: 14px;
-        transition: background 0.2s, border-color 0.2s;
-}
-
-.log-actions button:hover {
-        background: #e6e6e6;
-        border-color: #bbb;
-}
-
-.log-scope {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        font-size: 13px;
-        color: #555;
-}
-
-.log-scope select {
-        padding: 6px 10px;
-        border: 1px solid #ccc;
-        border-radius: 4px;
-        background: #fff;
-        color: #333;
-}
-
-.log-autorefresh {
-        font-size: 13px;
-        color: #555;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        user-select: none;
-}
-
-#log-loading {
-        display: none;
-        color: #666;
-        display: flex;
-        align-items: center;
-        font-style: italic;
-        font-size: 13px;
-        gap: 6px;
-        user-select: none;
-}
-
-/* table */
-.log-tablewrap {
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-}
-
-.log-table {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: 13px;
-}
-
-.log-table th,
-.log-table td {
-        border-top: 1px solid #eee;
-        padding: 8px 10px;
-        vertical-align: top;
-        text-align: left;
-}
-
-.log-table thead th {
-        border-top: 0;
-        border-bottom: 1px solid #ddd;
-        font-weight: bold;
-        white-space: nowrap;
-}
-
-.log-muted {
-        color: #777;
-        font-style: italic;
-}
-
-.log-pill {
-        display: inline-block;
-        padding: 2px 8px;
-        border-radius: 999px;
-        border: 1px solid #ccc;
-        background: #f6f6f6;
-        font-size: 12px;
-        white-space: nowrap;
-}
-
-.log-pill.info { border-color: #8d8; background: #f6fff6; color: #2d6a2d; }
-.log-pill.notice { border-color: #9cd; background: #f3fbff; color: #135a7a; }
-.log-pill.warning { border-color: #e3c07a; background: #fffaf0; color: #8a5a00; }
-.log-pill.error, .log-pill.critical, .log-pill.alert, .log-pill.emergency { border-color: #d88; background: #fff5f5; color: #a33; }
-.log-pill.debug { border-color: #ccc; background: #f6f6f6; color: #555; }
-
-.log-cell-mono {
-        font-family: Consolas, monospace;
-}
-
-.log-cell-wrap {
-        white-space: normal;
-        word-break: break-word;
-}
-</style>
-
+<?php
+$this->loadBricks('Display');
+$strings = $this->getBricks('clientstack_modulargrid');
+$text = $this->getBricks('clientstack_log_admin');
+$jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR;
+$logAdminId = 'clientstack-log-' . bin2hex(random_bytes(6));
+?>
+<link rel="stylesheet" href="<?php echo htmlspecialchars($this->_['modularGridCssUrl'], ENT_QUOTES); ?>" />
+<h3><?php echo htmlspecialchars($text['title'], ENT_QUOTES); ?></h3>
+<div id="<?php echo $logAdminId; ?>"></div>
 <script>
-(function() {
-        const root = document.getElementById(<?php echo json_encode($logAdminId); ?>);
-        if (!root) {
-                return;
-        }
+	(async function() {
+		const root = document.getElementById(<?php echo json_encode($logAdminId, $jsonFlags); ?>);
+		if(!root || root.dataset.initialized === '1') return;
+		root.dataset.initialized = '1';
 
-        const LOG_ENDPOINT = <?php echo json_encode((string)$this->_['endpoint']); ?>;
+		const {
+			ModularGrid, AjaxAdapter, SearchPlugin, ResetPlugin, HeaderMenuPlugin,
+			ColumnVisibilityPlugin, RowActionsPlugin, InfoPlugin, AutoRefreshPlugin,
+			createIconControl, createStatusPill
+		} = await import(<?php echo json_encode($this->_['modularGridJsUrl'], $jsonFlags); ?>);
+		if(!root.isConnected) return;
 
-        let logTimer = null;
-        let logScopesLoaded = false;
+		const strings = <?php echo json_encode($strings, $jsonFlags); ?>;
+		const text = <?php echo json_encode($text, $jsonFlags); ?>;
+		const scope = document.createElement('select');
+		scope.className = 'mg-select';
+		scope.setAttribute('aria-label', text.scope);
+		scope.dataset.mgFocusKey = 'log-scope';
+		scope.appendChild(new Option(text.scope, ''));
+		const scopeControl = createIconControl(scope, 'folder');
 
-        const requests = new Set();
-        const panel = root.closest('[data-base3-tab-panel]');
-        if(panel) {
-                panel.addEventListener('base3:tab-control:unload', () => {
-                        clearInterval(logTimer);
-                        logTimer = null;
-                        for(const controller of requests) controller.abort();
-                        requests.clear();
-                }, { once: true });
-        }
+		const adapter = new AjaxAdapter({
+			url: <?php echo json_encode($this->_['endpoint'], $jsonFlags); ?>,
+			fetchOptions: { cache: 'no-store', credentials: 'same-origin' },
+			mapRequest: () => ({ action: 'tail', scope: scope.value, num: 100 }),
+			mapResponse(payload) {
+				if(payload?.status !== 'ok' || !Array.isArray(payload.data?.logs) || !Array.isArray(payload.data?.scopes)) {
+					throw new Error(text.loadFailed);
+				}
+				return { rows: payload.data.logs, total: payload.data.logs.length };
+			}
+		});
 
-        function logSetLoading(state) {
-                root.querySelector("#log-loading").style.display = state ? "flex" : "none";
-        }
+		// Scope is a domain control, not a second grid query or filter state.
+		const scopeContribution = {
+			name: 'logScope',
+			layoutContributions: [{ zone: 'toolbar', order: 1, render: () => scopeControl }]
+		};
+		const grid = new ModularGrid(root, {
+			strings,
+			adapter,
+			layout: {
+				type: 'stack',
+				children: [
+					{ type: 'zone', key: 'toolbar' },
+					{ type: 'view', key: 'main', className: 'mg-admin-table-view' },
+					{ type: 'zone', key: 'footerInfo' }
+				]
+			},
+			// Search and sorting cover the complete bounded tail in memory. Search text
+			// does not leave the browser; the logger remains the owner of the tail.
+			features: { paging: false },
+			sort: { key: 'timestamp', direction: 'desc' },
+			plugins: [scopeContribution, AutoRefreshPlugin, SearchPlugin, ResetPlugin,
+				HeaderMenuPlugin, ColumnVisibilityPlugin, RowActionsPlugin, InfoPlugin],
+			pluginOptions: {
+				autoRefresh: { zone: 'toolbar', order: 5, statusZone: 'footerInfo', interval: 3000, autoStart: true },
+				search: { zone: 'toolbar', order: 10, label: strings.search, placeholder: text.searchPlaceholder },
+				reset: { zone: 'toolbar', order: 20, sections: ['query', 'columns'] },
+				columnVisibility: { zone: '' },
+				rowActions: {
+					headerMenu: { enabled: true, items: [{ type: 'columnVisibility', label: strings.columns, showReset: true, resetLabel: strings.resetColumns }] }
+				},
+				info: { zone: 'footerInfo', order: 10 }
+			},
+			columns: [
+				{ key: 'timestamp', label: text.timestamp, width: 180 },
+				{ key: 'scope', label: text.scope, width: 180 },
+				{
+					key: 'level', label: text.level, width: 130,
+					render: value => createStatusPill(String(value).toUpperCase(), value)
+				},
+				{ key: 'log', label: text.message, width: 660 }
+			]
+		});
 
-        function logEsc(s) {
-                const div = document.createElement("div");
-                div.textContent = String(s ?? "");
-                return div.innerHTML;
-        }
-
-        function logLevelPill(level) {
-                const l = String(level || "").toLowerCase();
-                const cls = "log-pill " + (l || "info");
-                return '<span class="' + cls + '">' + logEsc(l || "info") + '</span>';
-        }
-
-        function logRenderScopes(scopes, current) {
-                const sel = root.querySelector("#log-scope");
-                sel.innerHTML = "";
-
-                for (const s of scopes) {
-                        const opt = document.createElement("option");
-                        opt.value = s;
-                        opt.textContent = s;
-                        if (current && s === current) opt.selected = true;
-                        sel.appendChild(opt);
-                }
-        }
-
-        function logRenderRows(rows) {
-                const body = root.querySelector("#log-body");
-
-                if (!rows || rows.length === 0) {
-                        body.innerHTML = '<tr><td colspan="4" class="log-muted">Keine Logs gefunden.</td></tr>';
-                        return;
-                }
-
-                let html = "";
-                for (const r of rows) {
-                        const ts = r.timestamp || "–";
-                        const sc = r.scope || "–";
-                        const lvl = r.level || "info";
-                        const msg = r.log || "";
-
-                        html += "<tr>" +
-                                '<td class="log-cell-mono" title="' + logEsc(ts) + '">' + logEsc(ts) + "</td>" +
-                                '<td class="log-cell-mono">' + logEsc(sc) + "</td>" +
-                                "<td>" + logLevelPill(lvl) + "</td>" +
-                                '<td class="log-cell-wrap">' + logEsc(msg) + "</td>" +
-                        "</tr>";
-                }
-
-                body.innerHTML = html;
-        }
-
-        async function logRefresh(forceScopes = false) {
-                if(!root.isConnected) return;
-                logSetLoading(true);
-                const controller = new AbortController();
-                requests.add(controller);
-
-                try {
-                        const sel = root.querySelector("#log-scope");
-                        const currentScope = sel && sel.value ? sel.value : "";
-
-                        const url = new URL(LOG_ENDPOINT + "tail", window.location.href);
-                        if (currentScope) url.searchParams.set("scope", currentScope);
-
-                        const response = await fetch(url.toString(), {
-                                method: "GET",
-                                headers: { "Accept": "application/json" },
-                                signal: controller.signal
-                        });
-
-                        const text = await response.text();
-                        if(!root.isConnected) return;
-                        let json;
-
-                        try {
-                                json = JSON.parse(text);
-                        } catch (e) {
-                                logSetLoading(false);
-                                return;
-                        }
-
-                        if (json.status !== "ok") {
-                                logSetLoading(false);
-                                return;
-                        }
-
-                        root.querySelector("#log-lastupdate").textContent = json.timestamp || "–";
-
-                        // scopes only once (or forced)
-                        if (!logScopesLoaded || forceScopes) {
-                                logRenderScopes(json.data.scopes || [], json.data.scope || "");
-                                logScopesLoaded = true;
-                        }
-
-                        // keep selected scope stable
-                        if (json.data.scope && root.querySelector("#log-scope").value !== json.data.scope) {
-                                root.querySelector("#log-scope").value = json.data.scope;
-                        }
-
-                        logRenderRows(json.data.logs || []);
-
-                } catch (err) {
-                        // silent UI (wie bei embedding queue)
-                } finally {
-                        requests.delete(controller);
-                        if(root.isConnected) logSetLoading(false);
-                }
-        }
-
-        function logToggleAutoRefresh() {
-                const enabled = root.querySelector("#log-autorefresh").checked;
-
-                if (logTimer) {
-                        clearInterval(logTimer);
-                        logTimer = null;
-                }
-
-                if (enabled) {
-                        logTimer = setInterval(() => {
-                                if (!root.isConnected) {
-                                        clearInterval(logTimer);
-                                        logTimer = null;
-                                        return;
-                                }
-
-                                logRefresh(false);
-                        }, 3000);
-                }
-        }
-
-        const scopeSelect = root.querySelector("#log-scope");
-        const refreshButton = root.querySelector("[data-log-refresh]");
-        const autoRefresh = root.querySelector("#log-autorefresh");
-
-        scopeSelect.addEventListener("change", () => logRefresh(true));
-        refreshButton.addEventListener("click", () => logRefresh(true));
-        autoRefresh.addEventListener("change", logToggleAutoRefresh);
-
-        // init
-        logToggleAutoRefresh();
-        logRefresh(true);
-})();
+		grid.on('data:loaded', ({ result }) => {
+			const data = result.payload.data;
+			const choices = data.scopes.length ? data.scopes : [''];
+			const currentChoices = Array.from(scope.options, option => option.value);
+			if(JSON.stringify(choices) !== JSON.stringify(currentChoices)) {
+				scope.replaceChildren(...choices.map(value => new Option(value || text.scope, value)));
+			}
+			scope.value = data.scope || '';
+		});
+		scope.addEventListener('change', () => grid.reload());
+		const panel = root.closest('[data-base3-tab-panel]');
+		if(panel) panel.addEventListener('base3:tab-control:unload', () => grid.destroy(), { once: true });
+		await grid.init();
+	})();
 </script>

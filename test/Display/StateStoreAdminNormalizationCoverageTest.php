@@ -62,13 +62,14 @@ final class StateStoreAdminNormalizationCoverageTest extends TestCase {
 	}
 
 	public function testSortRejectsUnknownColumnsAndCanonicalizesDirection(): void {
-		foreach (['key', 'type', 'value_preview', 'updated_at', 'expires_at', 'expires_state'] as $key) {
+		foreach (['key', 'type', 'value_preview', 'stored_value_preview', 'updated_at', 'expires_at', 'expires_state'] as $key) {
 			self::assertSame($key, $this->invoke('normalizeSort', [['key' => $key]])['key']);
 		}
 		self::assertSame('key', $this->invoke('normalizeSort', [['key' => 'password']])['key']);
 		self::assertSame('desc', $this->invoke('normalizeSort', [['dir' => 'DESC']])['dir']);
 		self::assertSame('asc', $this->invoke('normalizeSort', [['dir' => 'reverse']])['dir']);
 		self::assertSame('asc', $this->invoke('normalizeSort', ['invalid'])['dir']);
+		self::assertSame(['key' => 'key', 'dir' => 'asc', 'type' => 'string'], $this->invoke('normalizeSort', [['key' => [], 'dir' => []]]));
 	}
 
 	public function testFiltersRejectUnknownTypeAndExpiryState(): void {
@@ -204,28 +205,14 @@ final class StateStoreAdminNormalizationCoverageTest extends TestCase {
 		self::assertSame('active', $json['expires_state']);
 	}
 
-	public function testStateSearchIncludesStoredAndExpirationMetadata(): void {
-		$row = ['key' => 'Queue', 'type' => 'raw', 'value_text' => 'hello', 'stored_value_raw' => 'secret',
-			'updated_at' => '2000-01-01', 'expires_at' => '2999-01-01', 'expires_state' => 'active'];
-		foreach (['', 'queue', 'HELLO', 'secret', '2000', 'active'] as $search) {
-			self::assertTrue($this->invoke('matchesSearch', $row, $search));
-		}
-		self::assertFalse($this->invoke('matchesSearch', $row, 'not-present'));
-	}
-
-	public function testStateFiltersRespectTypeKeyAndExpirationState(): void {
-		$row = ['key' => 'Queue', 'type' => 'bool', 'expires_state' => 'active'];
-		self::assertTrue($this->invoke('matchesFilters', $row, ['key' => 'queue', 'type' => 'bool', 'expires_state' => 'active']));
-		self::assertFalse($this->invoke('matchesFilters', $row, ['key' => 'secret', 'type' => '', 'expires_state' => '']));
-		self::assertFalse($this->invoke('matchesFilters', $row, ['key' => '', 'type' => 'int', 'expires_state' => '']));
-		self::assertFalse($this->invoke('matchesFilters', $row, ['key' => '', 'type' => '', 'expires_state' => 'expired']));
-	}
-
-	public function testStateSortingSupportsNaturalAndReverseOrder(): void {
-		$a = ['key' => 'item2'];
-		$b = ['key' => 'item10'];
-		self::assertTrue($this->invoke('compareRows', $a, $b, ['key' => 'key', 'dir' => 'asc']) < 0);
-		self::assertTrue($this->invoke('compareRows', $a, $b, ['key' => 'key', 'dir' => 'desc']) > 0);
+	public function testListProjectionDoesNotDecodeOrExposeFullValues(): void {
+		$row = $this->invoke('normalizeListRow', ['key' => 'Queue', 'type' => 'raw',
+			'value_preview' => 'hello', 'stored_value_preview' => 'hello', 'expires_at' => '', 'expires_state' => 'persistent']);
+		self::assertSame('hello', $row['value_preview']);
+		self::assertSame('hello', $row['stored_value_preview']);
+		self::assertSame('persistent', $row['expires_state']);
+		self::assertArrayNotHasKey('stored_value_raw', $row);
+		self::assertArrayNotHasKey('value_edit', $row);
 	}
 
 	public function testShorteningPreservesSmallTextAndMarksLongText(): void {

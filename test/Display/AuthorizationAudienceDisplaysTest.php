@@ -73,7 +73,8 @@ final class AuthorizationAudienceDisplaysTest extends TestCase {
 			$this->createStub(ILinkTargetService::class),
 			$this->createStub(IAssetResolver::class)
 		);
-		self::assertStringContainsString('rejected', $display->getOutput());
+		self::assertSame('', $display->getOutput());
+		self::assertSame(403, http_response_code());
 	}
 
 	public function testGroupMutationDelegatesToHostExactlyOnce(): void {
@@ -84,6 +85,7 @@ final class AuthorizationAudienceDisplaysTest extends TestCase {
 		$request->method('post')->willReturnCallback(static function (string $key, $default = null) {
 			return match ($key) {
 				'base3_group_action' => 'save',
+				'base3_group_name' => 'example',
 				'base3_group_csrf' => str_repeat('b', 64),
 				'base3_group_rules' => ['example' => []],
 				'base3_default_group' => '',
@@ -95,7 +97,7 @@ final class AuthorizationAudienceDisplaysTest extends TestCase {
 		$session->method('started')->willReturn(true);
 		$administration = $this->createMock(IAuthorizationAudienceAdministrationService::class);
 		$administration->expects(self::once())->method('replaceGroupRules')->with(['example' => []], '');
-		$administration->method('getGroupView')->willReturn(['entries' => [], 'defaultGroup' => '', 'criterionOptions' => [], 'roleOptions' => [], 'roleHint' => '']);
+		$administration->method('getGroupView')->willReturn(['entries' => [['name' => 'example', 'editable' => true, 'rows' => []]], 'defaultGroup' => '', 'criterionOptions' => [], 'roleOptions' => [], 'roleHint' => '']);
 		$view = $this->createStub(IMvcView::class);
 		$view->method('getBricks')->willReturn([]);
 		$view->method('loadTemplate')->willReturn('rendered');

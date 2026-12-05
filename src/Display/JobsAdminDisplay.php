@@ -20,6 +20,7 @@ namespace Base3\ClientStack\Display;
 use Base3\CoreFoundation\Usermanager\Permission;
 use Base3\CoreFoundation\Authorization\Dto\AuthorizationRequest;
 use Base3\CoreFoundation\Authorization\Api\IAuthorizationService;
+use Base3\CoreFoundation\Api\IAssetResolver;
 use Base3\CoreFoundation\Api\IClassMap;
 use Base3\CoreFoundation\Api\IDisplay;
 use Base3\CoreFoundation\Api\IMvcView;
@@ -46,7 +47,8 @@ final class JobsAdminDisplay implements IDisplay {
 		private readonly ILinkTargetService $linkTargetService,
 		private readonly IAuthorizationService $settingsAuthorization,
 		private readonly ISession $session,
-		private readonly ITranslation $translation
+		private readonly ITranslation $translation,
+		private readonly IAssetResolver $assetResolver
 	) {}
 
 	public static function getName(): string {
@@ -90,6 +92,8 @@ final class JobsAdminDisplay implements IDisplay {
 		$this->view->assign('prioMin', self::PRIO_MIN);
 		$this->view->assign('prioMax', self::PRIO_MAX);
 		$this->view->assign('csrf', $this->csrfToken());
+		$this->view->assign('modularGridCssUrl', $this->assetResolver->resolve('plugin/ClientStack/assets/modulargrid/styles/modulargrid.css'));
+		$this->view->assign('modularGridJsUrl', $this->assetResolver->resolve('plugin/ClientStack/assets/modulargrid/index.js'));
 
 		return $this->view->loadTemplate();
 	}
@@ -282,7 +286,9 @@ final class JobsAdminDisplay implements IDisplay {
 		$this->config->setValue($group, $key, $value);
 
 		// saveIfDirty() exists by interface; safe to call
-		$this->config->saveIfDirty();
+		if (!$this->config->saveIfDirty()) {
+			throw new \RuntimeException('Failed to persist job configuration.');
+		}
 	}
 
 	private function getJobKey(IJob $job): string {

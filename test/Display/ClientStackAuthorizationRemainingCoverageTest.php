@@ -105,7 +105,7 @@ final class ClientStackAuthorizationRemainingCoverageTest extends TestCase {
 		self::assertSame('authorizationfeaturesdisplay', $display::getName());
 		self::assertNull($display->setData(['base3_feature_action' => 'save', 'rules' => ['injected' => true]]));
 		self::assertSame('authorization-html', $display->getOutput());
-		self::assertSame('', $assigned['message']);
+		self::assertNull($assigned['editorFeature']);
 	}
 
 	public function testGroupDisplayIgnoresInjectedDataAndCreatesFreshCsrfOnce(): void {
@@ -117,7 +117,7 @@ final class ClientStackAuthorizationRemainingCoverageTest extends TestCase {
 		self::assertSame('authorizationgroupsdisplay', $display::getName());
 		self::assertNull($display->setData(['base3_group_action' => 'remove', 'base3_group_name' => 'development']));
 		self::assertSame('authorization-html', $display->getOutput());
-		self::assertSame('', $assigned['message']);
+		self::assertSame('', $assigned['editorMode']);
 		self::assertCount(1, $writes);
 		self::assertSame('authorization.groups.csrf', $writes[0][0]);
 		self::assertSame(64, strlen($writes[0][1]));
@@ -134,7 +134,7 @@ final class ClientStackAuthorizationRemainingCoverageTest extends TestCase {
 			'base3_group_csrf' => 'not-correct',
 			'base3_group_rules' => [['name' => 'administration']]
 		]), $this->editorSession(self::CSRF), $assigned);
-		self::assertStringContainsString('rejected', $display->getOutput());
+		self::assertSame('', $display->getOutput());
 		self::assertSame(403, http_response_code());
 	}
 
