@@ -1,0 +1,113 @@
+/* Shared dropdown styles; historic mg-* hooks remain the ClientStack contract. */
+:where(.mg-dropdown-menu, .mg-dropdown-menu-floating),
+:where(.mg-dropdown-menu, .mg-dropdown-menu-floating) * {
+	box-sizing: border-box;
+}
+
+.mg-dropdown-menu[hidden] {
+	display: none !important;
+}
+
+.mg-dropdown {
+	position: relative;
+	display: inline-block;
+}
+
+.mg-dropdown summary {
+	list-style: none;
+}
+
+.mg-dropdown summary::-webkit-details-marker {
+	display: none;
+}
+
+.mg-dropdown-summary {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.mg-dropdown-summary::after {
+	content: "▾";
+	font-size: 11px;
+	opacity: 0.7;
+}
+
+.mg-dropdown-menu {
+	position: absolute;
+	top: calc(100% + 4px);
+	right: 0;
+	min-width: 180px;
+	max-height: 320px;
+	padding: 8px;
+	border: 1px solid #d8d8d8;
+	border-radius: 4px;
+	background: #fff;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	z-index: 20;
+	font-size: 13px;
+	line-height: 1.35;
+}
+
+.mg-dropdown-menu-floating {
+	position: fixed;
+	max-width: min(320px, calc(100vw - 16px));
+	z-index: 2147483647;
+	box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
+	font-size: 13px;
+	line-height: 1.35;
+}
+
+.mg-dropdown-menu .mg-menu-action {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0;
+	min-height: 24px;
+	width: 100%;
+	font: inherit;
+	font-size: 13px;
+	font-weight: 400;
+	line-height: 1.2;
+	padding: 3px 4px;
+	border: 0;
+	border-radius: 3px;
+	background: transparent;
+	color: #222;
+	cursor: pointer;
+	text-align: left;
+}
+
+.mg-dropdown-menu .mg-menu-action:hover {
+	background: #f5f5f5;
+}
+
+.mg-dropdown-menu .mg-menu-action:disabled {
+	opacity: 0.6;
+	cursor: default;
+	background: transparent;
+}
+
+.mg-dropdown-menu .mg-menu-action .mg-menu-action-label {
+	line-height: 1.2;
+}
+
+.mg-dropdown-menu .mg-menu-action:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: -2px;
+}
+
+@media (max-width: 720px) {
+	.mg-dropdown-menu:not(.mg-dropdown-menu-floating) {
+		position: static !important;
+		left: auto !important;
+		right: auto !important;
+		top: auto !important;
+		margin-top: 6px;
+		width: 100%;
+		max-width: 100%;
+		max-height: 320px;
+	}
+
+}

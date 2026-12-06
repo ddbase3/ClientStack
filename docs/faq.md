@@ -42,6 +42,7 @@ The current `assets/` tree contains the following top-level bundles:
 | ModularChatbot | `assets/modularchatbot/` |
 | ModularDialog | `assets/modulardialog/` |
 | ModularGrid | `assets/modulargrid/` |
+| ModularDropdown | `assets/modulardropdown/` |
 
 This table is an inventory of locally deployed bundles only. It does not imply that every bundle is registered as a default logical asset or loaded on every page.
 

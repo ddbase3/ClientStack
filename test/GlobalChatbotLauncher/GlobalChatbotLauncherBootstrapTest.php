@@ -22,7 +22,6 @@ use Base3\CoreFoundation\Api\IMvcView;
 use Base3\CoreFoundation\Authorization\Api\IAuthorizationService;
 use Base3\CoreFoundation\Authorization\Dto\AuthorizationDecision;
 use Base3\CoreFoundation\Authorization\Dto\AuthorizationRequest;
-use Base3\CoreFoundation\Settings\Api\ISettingsStore;
 use Base3\ClientStack\GlobalChatbotLauncher\GlobalChatbotLauncherBootstrap;
 use PHPUnit\Framework\TestCase;
 
@@ -31,15 +30,16 @@ final class GlobalChatbotLauncherBootstrapTest extends TestCase {
 	public function testEscapesUserSuppliedAppearanceAndUsesCanonicalClientStackAssets(): void {
 		$assets = $this->createMock(IAssetResolver::class);
 		$assets->method('resolve')->willReturnCallback(static fn(string $path): string => '/' . $path);
-		$settings = $this->createMock(ISettingsStore::class);
-		$settings->method('get')->willReturn(['mode_overlay_enabled' => true]);
 		$view = $this->createMock(IMvcView::class);
 		$view->method('getBricks')->willReturn(['launcher_label' => 'Chat', 'close_chatbot' => 'Close']);
-		$renderer = new GlobalChatbotLauncherBootstrap($assets, $settings, $view);
+		$renderer = new GlobalChatbotLauncherBootstrap($assets, $view);
 
 		$html = $renderer->render('/render?x=1&other=2', 'chatbot', 'default', ['header_title' => '<script>alert(1)</script>']);
 		self::assertStringContainsString('data-base3-global-chatbot-launcher', $html);
-		self::assertStringContainsString('data-mode-overlay-enabled="1"', $html);
+		self::assertStringNotContainsString('data-mode-overlay-enabled=', $html);
+		self::assertStringNotContainsString('data-reopen-overlay=', $html);
+		self::assertStringContainsString('data-mode-menu-label=', $html);
+		self::assertStringContainsString('data-preference-reopen-overlay-label=', $html);
 		self::assertStringContainsString('data-ajax-url="/render?x=1&amp;other=2"', $html);
 		self::assertStringNotContainsString('<script>alert(1)</script>', $html);
 		self::assertStringContainsString('plugin/ClientStack/assets/globalchatbotlauncher/index.js', $html);
@@ -47,11 +47,9 @@ final class GlobalChatbotLauncherBootstrapTest extends TestCase {
 	public function testOnlyExplicitHostAllowEmitsLauncher(): void {
 		$assets = $this->createStub(IAssetResolver::class);
 		$assets->method('resolve')->willReturnCallback(static fn(string $path): string => '/' . $path);
-		$settings = $this->createStub(ISettingsStore::class);
-		$settings->method('get')->willReturn([]);
 		$view = $this->createStub(IMvcView::class);
 		$view->method('getBricks')->willReturn(['launcher_label' => 'Chat']);
-		$bootstrap = new GlobalChatbotLauncherBootstrap($assets, $settings, $view);
+		$bootstrap = new GlobalChatbotLauncherBootstrap($assets, $view);
 		foreach ([AuthorizationDecision::deny(), AuthorizationDecision::indeterminate()] as $decision) {
 			$authorization = $this->createStub(IAuthorizationService::class);
 			$authorization->method('getDefaultAuthority')->willReturn('site');

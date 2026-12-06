@@ -1,9 +1,20 @@
 /**
  * BASE3 global chatbot launcher.
  * Platform-neutral ES module. Host integrations supply only a render URL, labels,
- * optional branding and the centralized window settings.
+ * optional branding and the chatbot identity. Presentation preferences are local.
  */
+import { attachFloatingDropdown, setFloatingDropdownOpen, appendMenuActionContent } from '../modulardropdown/index.js';
+
 const mountedRoots = new WeakMap();
+const modes = ['overlay', 'modal', 'docked', 'cover', 'fullscreen'];
+const preferenceDefaults = Object.freeze({
+	resizable_overlay: true,
+	resizable_modal: true,
+	resizable_docked: true,
+	remember_last_mode: true,
+	reopen_overlay: true,
+	reopen_docked: true
+});
 
 export class GlobalChatbotLauncher {
 	constructor(configElement) {
@@ -49,7 +60,12 @@ function init(config) {
 		close: config.getAttribute('data-close-label') || '',
 		loading: config.getAttribute('data-loading-label') || '',
 		loadError: config.getAttribute('data-load-error') || '',
-		resize: config.getAttribute('data-resize-label') || 'Resize chat window',
+		resize: config.getAttribute('data-resize-label') || '',
+		modeMenu: config.getAttribute('data-mode-menu-label') || '',
+		preferencesTitle: config.getAttribute('data-preferences-label') || '',
+		preferences: Object.fromEntries(Object.keys(preferenceDefaults).map(function(key) {
+			return [key, config.getAttribute('data-preference-' + key.replaceAll('_', '-') + '-label') || ''];
+		})),
 		modes: {
 			overlay: config.getAttribute('data-mode-overlay-label') || '',
 			modal: config.getAttribute('data-mode-modal-label') || '',
@@ -60,7 +76,7 @@ function init(config) {
 	};
 	var settings = readSettings(config);
 
-	if (ajaxUrl === '' || getFirstEnabledMode(settings, '') === '') {
+	if (ajaxUrl === '') {
 		return;
 	}
 
@@ -92,7 +108,30 @@ function init(config) {
 
 	Object.keys(panel.modeButtons).forEach(function(mode) {
 		panel.modeButtons[mode].addEventListener('click', function() {
-			setMode(panel, state, settings, strings, mode, true);
+			setFloatingDropdownOpen(panel.modeDropdown, false);
+			if (state.mode !== mode) setMode(panel, state, settings, strings, mode, true);
+			panel.modeTrigger.focus({ preventScroll: true });
+		});
+	});
+
+	Object.keys(panel.preferenceInputs).forEach(function(key) {
+		panel.preferenceInputs[key].addEventListener('change', function() {
+			settings.preferences[key] = panel.preferenceInputs[key].checked;
+			storageSet('localStorage', settings.storagePrefix + ':preferences', JSON.stringify(settings.preferences));
+			if (key.startsWith('resizable_')) {
+				var mode = key.slice('resizable_'.length);
+				if (!settings.preferences[key]) storageRemove('localStorage', getSizeStorageKey(settings, mode));
+				if (mode === state.mode) {
+					updateResizeMode(panel, state, settings);
+					updateDockedShell(panel, state);
+					if (mode === 'overlay') scheduleInitialPanelResize(panel, state, settings);
+				}
+			} else if (key === 'remember_last_mode') {
+				if (settings.preferences[key]) persistLastMode(settings, state.mode);
+				else storageRemove('localStorage', getLastModeStorageKey(settings));
+			} else {
+				persistOpenMode(settings, state.mode, panel.container.classList.contains('is-open'));
+			}
 		});
 	});
 
@@ -105,7 +144,7 @@ function init(config) {
 	});
 
 	panel.container.addEventListener('keydown', function(event) {
-		if (event.key !== 'Tab' || !['modal', 'cover', 'fullscreen'].includes(state.mode)) return;
+		if (event.defaultPrevented || event.key !== 'Tab' || !['modal', 'cover', 'fullscreen'].includes(state.mode)) return;
 		var focusable = Array.from(panel.container.querySelectorAll(
 			'button:not([disabled]):not([hidden]), a[href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
 		)).filter(function(element) { return element.getClientRects().length > 0; });
@@ -120,7 +159,7 @@ function init(config) {
 	});
 
 	document.addEventListener('keydown', function(event) {
-		if (event.key !== 'Escape' || !panel.container.classList.contains('is-open')) {
+		if (event.defaultPrevented || event.key !== 'Escape' || !panel.container.classList.contains('is-open')) {
 			return;
 		}
 
@@ -132,6 +171,7 @@ function init(config) {
 	});
 
 	document.addEventListener('fullscreenchange', function() {
+		setFloatingDropdownOpen(panel.modeDropdown, false);
 		if (!panel.container.classList.contains('is-open')) {
 			return;
 		}
@@ -141,18 +181,12 @@ function init(config) {
 		}
 
 		var returnMode = state.fullscreenReturnMode;
-		if (returnMode !== '' && isModeEnabled(settings, returnMode)) {
+		if (modes.includes(returnMode)) {
 			setMode(panel, state, settings, strings, returnMode, false);
 			return;
 		}
 
-		var nextMode = getFirstEnabledMode(settings, 'fullscreen');
-		if (nextMode !== '') {
-			setMode(panel, state, settings, strings, nextMode, false);
-			return;
-		}
-
-		closePanel(panel, launcher, state, settings);
+		setMode(panel, state, settings, strings, modes[0], false);
 	});
 
 	restoreOpenState(panel, launcher, state, settings, strings, ajaxUrl);
@@ -161,36 +195,20 @@ function init(config) {
 function readSettings(config) {
 	var group = config.getAttribute('data-config-group') || 'default';
 	var name = config.getAttribute('data-config-name') || 'default';
-
-	return {
-		modes: {
-			overlay: readBoolAttribute(config, 'data-mode-overlay-enabled', true),
-			modal: readBoolAttribute(config, 'data-mode-modal-enabled', true),
-			docked: readBoolAttribute(config, 'data-mode-docked-enabled', false),
-			cover: readBoolAttribute(config, 'data-mode-cover-enabled', false),
-			fullscreen: readBoolAttribute(config, 'data-mode-fullscreen-enabled', false)
-		},
-		resizable: {
-			overlay: readBoolAttribute(config, 'data-resizable-overlay', false),
-			modal: readBoolAttribute(config, 'data-resizable-modal', false),
-			docked: readBoolAttribute(config, 'data-resizable-docked', false)
-		},
-		rememberLastMode: readBoolAttribute(config, 'data-remember-last-mode', false),
-		reopen: {
-			overlay: readBoolAttribute(config, 'data-reopen-overlay', false),
-			docked: readBoolAttribute(config, 'data-reopen-docked', false)
-		},
-		storagePrefix: 'base3-global-chatbot:' + group + ':' + name
-	};
-}
-
-function readBoolAttribute(element, name, defaultValue) {
-	var value = element.getAttribute(name);
-	if (value === null || value === '') {
-		return defaultValue;
+	var storagePrefix = 'base3-global-chatbot:' + group + ':' + name;
+	var preferences = { ...preferenceDefaults };
+	var raw = storageGet('localStorage', storagePrefix + ':preferences');
+	if (raw !== null) {
+		try {
+			var stored = JSON.parse(raw);
+			Object.keys(preferences).forEach(function(key) {
+				if (stored && typeof stored[key] === 'boolean') preferences[key] = stored[key];
+			});
+		} catch (e) {
+			storageRemove('localStorage', storagePrefix + ':preferences');
+		}
 	}
-
-	return value === '1';
+	return { preferences, storagePrefix };
 }
 
 function createLauncher(buttonLabel, launcherIcon) {
@@ -296,21 +314,77 @@ function createPanel(headerIcon, headerTitle, strings, settings) {
 	var actions = document.createElement('div');
 	actions.id = 'base3-chatbot-panel-actions';
 
+	var modeDropdown = document.createElement('div');
+	modeDropdown.className = 'mg-dropdown';
+	var modeTrigger = createHeaderButton('base3-chatbot-mode-menu', strings.modeMenu, getModeIcon(modes[0]));
+	modeTrigger.classList.add('mg-dropdown-summary');
+	var menu = document.createElement('div');
+	menu.id = 'base3-chatbot-mode-dropdown';
+	menu.className = 'mg-dropdown-menu base3-chatbot-mode-dropdown';
+	menu.setAttribute('role', 'group');
+	menu.setAttribute('aria-label', strings.modeMenu);
 	var modeButtons = {};
-	['overlay', 'modal', 'docked', 'cover', 'fullscreen'].forEach(function(mode) {
-		if (!isModeEnabled(settings, mode)) {
-			return;
-		}
-
-		var button = createHeaderButton(
-			'base3-chatbot-mode-' + mode,
-			strings.modes[mode],
-			getModeIcon(mode)
-		);
+	var modesHeading = document.createElement('div');
+	modesHeading.className = 'base3-chatbot-dropdown-heading';
+	modesHeading.textContent = strings.modeMenu;
+	menu.appendChild(modesHeading);
+	modes.forEach(function(mode) {
+		var button = document.createElement('button');
+		button.type = 'button';
+		button.className = 'mg-menu-action';
 		button.setAttribute('data-chatbot-mode', mode);
+		var icon = document.createElement('span');
+		icon.className = 'base3-chatbot-mode-icon';
+		icon.setAttribute('aria-hidden', 'true');
+		icon.innerHTML = getModeIcon(mode);
+		appendMenuActionContent(button, strings.modes[mode], icon);
+		button.setAttribute('aria-pressed', 'false');
+		var check = document.createElement('span');
+		check.className = 'base3-chatbot-mode-check';
+		check.setAttribute('aria-hidden', 'true');
+		check.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+		button.appendChild(check);
 		modeButtons[mode] = button;
-		actions.appendChild(button);
+		menu.appendChild(button);
 	});
+
+	var preferencesSection = document.createElement('div');
+	preferencesSection.className = 'base3-chatbot-preferences-section';
+	var preferencesToggle = document.createElement('button');
+	preferencesToggle.type = 'button';
+	preferencesToggle.id = 'base3-chatbot-preferences-toggle';
+	preferencesToggle.className = 'mg-menu-action base3-chatbot-preferences-toggle';
+	preferencesToggle.setAttribute('aria-controls', 'base3-chatbot-preferences');
+	appendMenuActionContent(preferencesToggle, strings.preferencesTitle);
+	var preferences = document.createElement('fieldset');
+	preferences.id = 'base3-chatbot-preferences';
+	preferences.className = 'base3-chatbot-preferences';
+	preferences.setAttribute('aria-labelledby', preferencesToggle.id);
+	function setPreferencesExpanded(expanded) {
+		preferences.hidden = !expanded;
+		preferencesToggle.setAttribute('aria-expanded', String(expanded));
+	}
+	setPreferencesExpanded(false);
+	preferencesToggle.addEventListener('click', function() {
+		setPreferencesExpanded(preferences.hidden);
+	});
+	var preferenceInputs = {};
+	Object.keys(preferenceDefaults).forEach(function(key) {
+		var row = document.createElement('label');
+		var input = document.createElement('input');
+		input.type = 'checkbox';
+		input.name = key;
+		input.checked = settings.preferences[key];
+		var label = document.createElement('span');
+		label.textContent = strings.preferences[key];
+		row.append(input, label);
+		preferences.appendChild(row);
+		preferenceInputs[key] = input;
+	});
+	preferencesSection.append(preferencesToggle, preferences);
+	menu.appendChild(preferencesSection);
+	modeDropdown.append(modeTrigger, menu);
+	actions.appendChild(modeDropdown);
 
 	var closeButton = createHeaderButton(
 		'base3-chatbot-close',
@@ -338,6 +412,14 @@ function createPanel(headerIcon, headerTitle, strings, settings) {
 	panel.appendChild(body);
 	panel.appendChild(resizeHandle);
 	document.body.appendChild(panel);
+	attachFloatingDropdown(modeDropdown, {
+		summary: modeTrigger,
+		menu,
+		mountRoot: panel,
+		onToggle: function(open) {
+			if (!open) setPreferencesExpanded(false);
+		}
+	});
 
 	return {
 		container: panel,
@@ -345,6 +427,9 @@ function createPanel(headerIcon, headerTitle, strings, settings) {
 		body: body,
 		backdrop: backdrop,
 		modeButtons: modeButtons,
+		modeDropdown: modeDropdown,
+		modeTrigger: modeTrigger,
+		preferenceInputs: preferenceInputs,
 		closeButton: closeButton,
 		resizeHandle: resizeHandle,
 		contentResizeObserver: null,
@@ -397,6 +482,7 @@ function openPanel(panel, launcher, state, settings, strings, mode, requestFulls
 }
 
 function closePanel(panel, launcher, state, settings) {
+	setFloatingDropdownOpen(panel.modeDropdown, false);
 	panel.container.classList.remove('is-open');
 	panel.backdrop.classList.remove('is-visible');
 	launcher.container.classList.remove('panel-open');
@@ -410,13 +496,8 @@ function closePanel(panel, launcher, state, settings) {
 }
 
 function setMode(panel, state, settings, strings, mode, requestFullscreen) {
-	if (!isModeEnabled(settings, mode)) {
-		mode = getFirstEnabledMode(settings, '');
-	}
-
-	if (mode === '') {
-		return;
-	}
+	if (!modes.includes(mode)) return;
+	setFloatingDropdownOpen(panel.modeDropdown, false);
 
 	var previousMode = state.mode;
 	if (mode === 'fullscreen' && previousMode !== '' && previousMode !== 'fullscreen') {
@@ -434,19 +515,14 @@ function setMode(panel, state, settings, strings, mode, requestFullscreen) {
 	panel.container.setAttribute('aria-modal', (mode === 'modal' || mode === 'cover' || mode === 'fullscreen') ? 'true' : 'false');
 	state.mode = mode;
 
-	var resizable = isResizableMode(settings, mode);
-	panel.container.classList.toggle('is-resizable', resizable);
-	panel.resizeHandle.tabIndex = resizable ? 0 : -1;
-	if (resizable) {
-		applyStoredSize(panel, state, settings, mode);
-	}
+	updateResizeMode(panel, state, settings);
 
 	panel.backdrop.classList.toggle(
 		'is-visible',
 		panel.container.classList.contains('is-open') && mode === 'modal'
 	);
 
-	updateModeButtons(panel, mode);
+	updateModeButtons(panel, mode, strings);
 	updateDockedShell(panel, state);
 	persistLastMode(settings, mode);
 	persistOpenMode(settings, mode, panel.container.classList.contains('is-open'));
@@ -487,7 +563,7 @@ function enterFullscreen(panel, state, settings, strings) {
 
 	result.catch(function() {
 		var returnMode = state.fullscreenReturnMode;
-		if (returnMode !== '' && isModeEnabled(settings, returnMode)) {
+		if (modes.includes(returnMode)) {
 			setMode(panel, state, settings, strings, returnMode, false);
 		}
 	});
@@ -499,46 +575,40 @@ function clearModeClasses(container) {
 	});
 }
 
-function updateModeButtons(panel, currentMode) {
+function updateModeButtons(panel, currentMode, strings) {
+	panel.modeTrigger.innerHTML = getModeIcon(currentMode);
+	var label = strings.modeMenu + ': ' + strings.modes[currentMode];
+	panel.modeTrigger.setAttribute('aria-label', label);
+	panel.modeTrigger.title = label;
 	Object.keys(panel.modeButtons).forEach(function(mode) {
-		panel.modeButtons[mode].hidden = mode === currentMode;
+		panel.modeButtons[mode].setAttribute('aria-pressed', mode === currentMode ? 'true' : 'false');
 	});
 }
 
-function isModeEnabled(settings, mode) {
-	return settings.modes[mode] === true;
+function updateResizeMode(panel, state, settings) {
+	var resizable = isResizableMode(settings, state.mode);
+	panel.container.classList.toggle('is-resizable', resizable);
+	panel.resizeHandle.tabIndex = resizable ? 0 : -1;
+	if (resizable) applyStoredSize(panel, state, settings, state.mode);
+	else clearExplicitPanelSize(panel.container);
 }
 
 function getInitialMode(settings) {
-	if (settings.rememberLastMode) {
-		var rememberedMode = storageGet(window.localStorage, getLastModeStorageKey(settings));
-		if (rememberedMode !== null && isModeEnabled(settings, rememberedMode)) {
-			return rememberedMode;
-		}
+	if (settings.preferences.remember_last_mode) {
+		var rememberedMode = storageGet('localStorage', getLastModeStorageKey(settings));
+		if (modes.includes(rememberedMode)) return rememberedMode;
 	} else {
-		storageRemove(window.localStorage, getLastModeStorageKey(settings));
+		storageRemove('localStorage', getLastModeStorageKey(settings));
 	}
-
-	return getFirstEnabledMode(settings, '');
-}
-
-function getFirstEnabledMode(settings, excludedMode) {
-	var modes = ['overlay', 'modal', 'docked', 'cover', 'fullscreen'];
-	for (var i = 0; i < modes.length; i++) {
-		if (modes[i] !== excludedMode && isModeEnabled(settings, modes[i])) {
-			return modes[i];
-		}
-	}
-
-	return '';
+	return modes[0];
 }
 
 function persistLastMode(settings, mode) {
-	if (!settings.rememberLastMode) {
+	if (!settings.preferences.remember_last_mode) {
 		return;
 	}
 
-	storageSet(window.localStorage, getLastModeStorageKey(settings), mode);
+	storageSet('localStorage', getLastModeStorageKey(settings), mode);
 }
 
 function persistOpenMode(settings, mode, open) {
@@ -547,13 +617,13 @@ function persistOpenMode(settings, mode, open) {
 		return;
 	}
 
-	if (mode === 'overlay' && settings.reopen.overlay) {
-		storageSet(window.sessionStorage, getOpenModeStorageKey(settings), mode);
+	if (mode === 'overlay' && settings.preferences.reopen_overlay) {
+		storageSet('sessionStorage', getOpenModeStorageKey(settings), mode);
 		return;
 	}
 
-	if (mode === 'docked' && settings.reopen.docked) {
-		storageSet(window.sessionStorage, getOpenModeStorageKey(settings), mode);
+	if (mode === 'docked' && settings.preferences.reopen_docked) {
+		storageSet('sessionStorage', getOpenModeStorageKey(settings), mode);
 		return;
 	}
 
@@ -561,21 +631,21 @@ function persistOpenMode(settings, mode, open) {
 }
 
 function clearStoredOpenMode(settings) {
-	storageRemove(window.sessionStorage, getOpenModeStorageKey(settings));
+	storageRemove('sessionStorage', getOpenModeStorageKey(settings));
 }
 
 function restoreOpenState(panel, launcher, state, settings, strings, ajaxUrl) {
-	var mode = storageGet(window.sessionStorage, getOpenModeStorageKey(settings));
+	var mode = storageGet('sessionStorage', getOpenModeStorageKey(settings));
 	if (mode === null) {
 		return;
 	}
 
 	var mayReopen = (
-		(mode === 'overlay' && settings.reopen.overlay)
-		|| (mode === 'docked' && settings.reopen.docked)
+		(mode === 'overlay' && settings.preferences.reopen_overlay)
+		|| (mode === 'docked' && settings.preferences.reopen_docked)
 	);
 
-	if (!mayReopen || !isModeEnabled(settings, mode)) {
+	if (!mayReopen || !modes.includes(mode)) {
 		clearStoredOpenMode(settings);
 		return;
 	}
@@ -597,7 +667,7 @@ function getSizeStorageKey(settings, mode) {
 }
 
 function isResizableMode(settings, mode) {
-	return settings.resizable[mode] === true;
+	return settings.preferences['resizable_' + mode] === true;
 }
 
 function clearExplicitPanelSize(container) {
@@ -606,7 +676,7 @@ function clearExplicitPanelSize(container) {
 }
 
 function applyStoredSize(panel, state, settings, mode) {
-	var raw = storageGet(window.localStorage, getSizeStorageKey(settings, mode));
+	var raw = storageGet('localStorage', getSizeStorageKey(settings, mode));
 	if (raw === null) {
 		return;
 	}
@@ -615,7 +685,7 @@ function applyStoredSize(panel, state, settings, mode) {
 	try {
 		size = JSON.parse(raw);
 	} catch (e) {
-		storageRemove(window.localStorage, getSizeStorageKey(settings, mode));
+		storageRemove('localStorage', getSizeStorageKey(settings, mode));
 		return;
 	}
 
@@ -660,7 +730,7 @@ function saveCurrentSize(panel, state, settings) {
 	}
 
 	storageSet(
-		window.localStorage,
+		'localStorage',
 		getSizeStorageKey(settings, state.mode),
 		JSON.stringify(size)
 	);
@@ -1069,7 +1139,7 @@ function measurePanelWidth(panel) {
 
 function storageGet(storage, key) {
 	try {
-		return storage.getItem(key);
+		return window[storage].getItem(key);
 	} catch (e) {
 		return null;
 	}
@@ -1077,14 +1147,14 @@ function storageGet(storage, key) {
 
 function storageSet(storage, key, value) {
 	try {
-		storage.setItem(key, value);
+		window[storage].setItem(key, value);
 	} catch (e) {
 	}
 }
 
 function storageRemove(storage, key) {
 	try {
-		storage.removeItem(key);
+		window[storage].removeItem(key);
 	} catch (e) {
 	}
 }

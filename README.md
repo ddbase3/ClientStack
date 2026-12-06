@@ -251,29 +251,34 @@ The calling application must make the configured display URL accessible in the a
 The platform-neutral global launcher is implemented once as an ES module under
 `dev/GlobalChatbotLauncher/src/`. It publishes unchanged to
 `assets/globalchatbotlauncher/` using `deploy-global-chatbot-launcher.sh`.
-The new `GlobalChatbotLauncherConfigDisplay` stores presentation-only settings in
-`ISettingsStore` dataset `global-chatbot-launcher/default`. It is independent of
-chatbot backends, host permissions, and per-content chatbot identities.
+The launcher uses the common ModularDropdown library for its mode and preferences
+menu. All five modes are selectable. Six behavior preferences default to enabled
+and can be changed in the expandable personal preferences section of the menu,
+with immediate browser-local persistence. The section starts collapsed on every
+opening of the dropdown.
+The former Starter settings tab and its `ISettingsStore` reader/writer are removed.
+Old `global-chatbot-launcher/default` records are neither read nor modified.
 
-Host adapters must only produce the launcher bootstrap element with a render URL,
-labels, appearance, instance identity, and the settings read from the store,
-then include the shared script and stylesheet through `IAssetResolver`.
+Host adapters supply the render URL, translated labels, instance identity and
+appearance through the existing bootstrap. No host-specific preference store,
+permission or endpoint is introduced. The existing feature and endpoint checks
+remain mandatory.
 
-An open overlay or sidebar can be restored after a full navigation within the
-same browser tab when the respective option is enabled. The last display mode and
-resized dimensions are kept in browser local storage. Window-open state is kept
-in session storage. Browser fullscreen requires a user gesture and is never
-entered automatically during restoration.
+The last selected mode and resized dimensions use local storage. Whether an open
+floating window or sidebar reopens after navigation uses session storage. The
+preferences themselves use local storage, scoped to the origin and chatbot group/name,
+not an account. Browser fullscreen requires a user gesture and is not automatically
+restored during navigation.
 
-When `data-dock-target="body"` is selected, the launcher makes the reduced
-body the real vertical scrollport while the dock is open and hides the root
-viewport scrollbar. It preserves the current vertical scroll position while
-switching between the body and document scrollports, including on close and
-mode changes. Hosts with a separate layout target retain the existing
-width/margin docking behavior. A host that uses the body as its dock target
-must keep its own footer in document flow during docking; Base3Template
-provides that rule for its standard page layout.
+### ModularDropdown
 
+Source: `dev/ModularDropdown/src/`; public deployment: `assets/modulardropdown/`.
+Run `sh deploy-modular-dropdown.sh` after editing. ModularGrid and the global
+launcher import the same deployed ES module and stylesheet through relative URLs.
+Resolve their existing public entry points via `IAssetResolver`; a host must
+publish ClientStack's asset directories as siblings preserving relative paths.
+No additional loader or PHP display configuration is required. See the development
+README for the component contract and regression tests.
 
 ## ModularChatbot Markdown in AMD hosts
 
@@ -481,13 +486,11 @@ rights or persist feature rules.
 
 `GovernanceSettingsTab` provides the Governance first-level group and `DiagnosticscopeSettingsTab` contributes the diagnostic scope display. Diagnostics reuse the framework-owned `DiagnosticReportsFeature`, including its default audience, and require the existing `system/admin` decision. No second diagnostic feature is introduced. The display itself protects HTML and JSON operations.
 
-`GlobalChatbotLauncherSettingsTab` contributes ClientStack's launcher configuration below the `chatbotsettingstab` root supplied by the Chatbot plugin when installed. Its own feature and the existing `system/admin` requirement gate both the tab and direct display. All new ClientStack navigation labels are translated in `ClientStack/lang/Settings/`. The Settings renderer and tab control remain unchanged.
-
 The existing `AgentFlowAdminDisplay` is also exposed as a BASE3 Settings tab through `AgentflowadminSettingsTab`. Both its HTML and JSON endpoints check that feature before scanning plugin-local flow definitions.
 
 ## Shared global launcher bootstrap and FileManager HTTP (2026-11-05)
 
-`Base3\ClientStack\GlobalChatbotLauncher\GlobalChatbotLauncherBootstrap` is the single PHP renderer for the existing `assets/globalchatbotlauncher` ES module and CSS. It loads presentation flags from `GlobalChatbotLauncherSettings` (`global-chatbot-launcher/default`), produces escaped data attributes, and accepts an already-authorized host render URL, chatbot configuration identity, optional host appearance, and translated-label overrides. The launcher has no default icon. Host-specific branding belongs to its integration, not ClientStack. Use the same renderer in standalone BASE3 pages and, in the later ILIAS migration, the ILIAS UIHook. The host remains responsible for enforcing `GlobalChatbotLauncherFeature` at the launcher insertion and chatbot render endpoints.
+`Base3\ClientStack\GlobalChatbotLauncher\GlobalChatbotLauncherBootstrap` is the single PHP renderer for the existing `assets/globalchatbotlauncher` ES module and CSS. It produces escaped data attributes and accepts an already-authorized host render URL, chatbot configuration identity, optional host appearance, and translated-label overrides. The launcher has no default icon. Host-specific branding belongs to its integration, not ClientStack. Use the same renderer in standalone BASE3 pages and, in the later ILIAS migration, the ILIAS UIHook. The host remains responsible for enforcing `GlobalChatbotLauncherFeature` at the launcher insertion and chatbot render endpoints.
 
 `Base3\ClientStack\FileManager\FileManagerHttpService` implements the existing `assets/filemanager/adapters/HttpFileManagerAdapter.js` protocol, including resumable chunk uploads through `FileUploadService`. The service never selects a native user, storage owner, or authorization authority from a request. The host must independently authorize the request and pass trusted actor and owner identifiers. Its injected `IManagedFileStorageService` chooses the backend. File upload staging directory is injected by the project. The AJAX adapter now sends the `X-Requested-With: XMLHttpRequest` header for POST requests; a host should reject requests that lack it. The `FileManagerHttpService::buildEndpoints()` helper generates action URLs for the existing browser adapter.
 
@@ -498,7 +501,7 @@ For `chat.base3.de`, the project plugin binds FileBridge's `LocalManagedFileStor
 `GlobalChatbotLauncherBootstrap::renderAuthorized()` checks the existing
 `IAuthorizationService` for `feature/globalchatbotlauncherfeature` before
 producing any launcher markup. It then uses the same `render()` implementation,
-settings and deployed browser assets as ILIAS. The host must check the same
+translated labels and deployed browser assets as ILIAS. The host must check the same
 feature independently on its chatbot HTML endpoint. No UIHook icon or ILIAS
 layout selector is a ClientStack default. `render()` remains available to
 already-authorized host integrations; projects should use the explicit

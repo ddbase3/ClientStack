@@ -26,7 +26,6 @@ use Base3\CoreFoundation\Api\IRequest;
 use Base3\ResourceFoundation\Api\IManagedFileStorageService;
 use Base3\ClientStack\FileManager\FileManagerHttpService;
 use Base3\ClientStack\FileManager\FileUploadService;
-use Base3\CoreFoundation\Settings\Api\ISettingsStore;
 use Base3\CoreFoundation\Translation\Api\ITranslation;
 use Base3\ClientStack\GlobalChatbotLauncher\GlobalChatbotLauncherBootstrap;
 use Base3\CoreFoundation\Api\IPlugin;
@@ -55,7 +54,7 @@ class ClientStackPlugin implements IPlugin, ICheck {
 		$this->container
 			->set(self::getName(), $this, IContainer::SHARED)
 			->set(GlobalChatbotLauncherBootstrap::class, fn($c) => new GlobalChatbotLauncherBootstrap(
-				$c->get(IAssetResolver::class), $c->get(ISettingsStore::class), $c->get(IMvcView::class)
+				$c->get(IAssetResolver::class), $c->get(IMvcView::class)
 			), IContainer::SHARED)
 			->set(IAssetService::class, fn($c) => new DefaultAssetService($c->get(IModuleRegistry::class)), IContainer::SHARED)
 			->set(FileUploadService::class, fn($c) => new FileUploadService(

@@ -249,19 +249,28 @@ See [docs/faq.md](docs/faq.md) for operational and architectural questions about
 
 ## Global chatbot launcher (October 2026)
 
-`GlobalChatbotLauncher` is a platform-neutral UI shell. On initialization it
-reads a BASE3-owned window-configuration dataset (`global-chatbot-launcher/default`)
-through the host integration. The dataset stores boolean layout options; the
-backend-specific `ISettingsStore` determines its physical storage and retention.
-Administrators can change the dataset through `GlobalChatbotLauncherConfigDisplay`,
-which checks BASE3 `IAuthorizationService::decide()` for `system/admin`.
+`GlobalChatbotLauncher` is a platform-neutral UI shell. It no longer reads or
+writes the former `global-chatbot-launcher/default` SettingsStore record.
+Existing records are left untouched; deployment administrators remain responsible
+for deletion of obsolete stored settings under their retention policy.
 
-The browser shell uses origin-scoped `localStorage` for the last selected mode and
-user-resized dimensions, and `sessionStorage` for whether the overlay/sidebar
-should reopen in the same tab after navigation. Keys include the configured
-chatbot group/name (not the user's name). Storage is removed or replaced through
-ordinary browser controls or subsequent interactions; no automatic age-based
-expiry is implemented. The browser may retain local-storage values until cleared.
+The shell uses origin-scoped `localStorage` for six boolean presentation
+preferences (`:preferences`), last selected mode and resized dimensions, and
+`sessionStorage` for whether the overlay/sidebar should reopen in the same tab
+after navigation. All keys use the existing `base3-global-chatbot:<group>:<name>`
+prefix. Preferences default to enabled, and are changed in the expandable personal
+preferences section of the launcher menu. Its open state is transient and not stored.
+Disabling remembering or resizing removes the corresponding stored mode/size;
+turning off reopening clears the applicable open state. Closing the launcher clears
+its session open marker. Values do not include chatbot messages or account IDs;
+users sharing the same browser profile, origin and chatbot identity share these
+preferences. Browser controls can delete the data; no age-based expiry or server
+synchronization is implemented. A deployment must assess terminal-storage rules
+and any consent obligations for these preferences and their defaults.
+
+ModularDropdown handles DOM positioning, focus and transient open state in
+memory. It makes no network requests and has no browser storage of its own.
+Grid state, authorization, export and chatbot behavior remain with their owners.
 
 The shell requests server-rendered chatbot markup at a host-provided same-origin
 URL. The chatbot feature and configured AI providers control the ensuing data
@@ -446,15 +455,15 @@ through its existing `IAuthorizationService` and settings backend. Direct
 administrative requests still require an explicit native `system/admin`
 decision. There is no new storage, network recipient or retention process.
 
-## Diagnostics and launcher settings navigation
+## Diagnostics settings navigation
 
-Classmap discovery can now expose the existing diagnostic scope display under Governance and the existing launcher configuration under Chatbot. These contributions add no extra user-data persistence. Diagnostics retain the framework diagnostic report feature plus the `system/admin` requirement; launcher configuration retains its existing settings store and requires both its Settings feature and `system/admin`. Access decisions are delegated to the configured `IAuthorizationService` and are not cached or copied by the Settings navigation.
+Classmap discovery exposes the existing diagnostic scope display under Governance. Diagnostics retain the framework diagnostic report feature plus the `system/admin` requirement. Access decisions are delegated to the configured `IAuthorizationService` and are not cached or copied by the Settings navigation. The former launcher settings tab under Chatbot is removed.
 
 The Agent Flow viewer exposes plugin-local flow JSON metadata and contents only after an allow decision for `agentflowadminsettingstab`. It does not persist the inspected flow definitions.
 
 ## Shared global launcher and FileManager HTTP protocol (2026-11-05)
 
-The server-rendered global launcher uses the existing `global-chatbot-launcher/default` settings dataset, browser `localStorage` for selected window mode/size and `sessionStorage` for reopening behavior. The host supplies the chat-render URL and any optional branding; ClientStack adds no ILIAS-specific icon and does not send data to a new third party. The host is responsible for authenticating and authorizing the chatbot content and services themselves. The `globalchatbotlauncherfeature` definition declares an audience; the actual `IAuthorizationService` decision remains host-owned.
+The server-rendered global launcher uses browser `localStorage` for presentation preferences and selected window mode/size and `sessionStorage` for reopening behavior. The former settings dataset is ignored. The host supplies the chat-render URL and any optional branding; ClientStack adds no ILIAS-specific icon and does not send data to a new third party. The host is responsible for authenticating and authorizing the chatbot content and services themselves. The `globalchatbotlauncherfeature` definition declares an audience; the actual `IAuthorizationService` decision remains host-owned.
 
 The shared `FileManagerHttpService` processes same-origin HTTP requests for directory metadata, file operations, downloads and resumable uploads. The authorized host passes the actual actor ID and fixed file owner to it. Upload session metadata includes actor ID, owner group/name, mode, target path, file name, file size, chunk count, MIME claim and creation time; upload chunks and resulting file bytes are stored by the host-selected local or other managed storage. The service itself is not a second storage backend. Downloads use `application/octet-stream`, `nosniff`, and `no-store`. Error bodies are generic and translated through ClientStack; host web-server access logs may still capture request paths or metadata.
 

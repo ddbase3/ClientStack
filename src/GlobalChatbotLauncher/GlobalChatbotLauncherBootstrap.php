@@ -23,15 +23,13 @@ use Base3\CoreFoundation\Authorization\Api\IAuthorizationService;
 use Base3\CoreFoundation\Authorization\Dto\AuthorizationRequest;
 use Base3\CoreFoundation\Usermanager\Permission;
 use Throwable;
-use Base3\CoreFoundation\Settings\Api\ISettingsStore;
 use InvalidArgumentException;
 
-/** Renders one host-neutral launcher bootstrap using the canonical ClientStack assets and settings. */
+/** Renders one host-neutral launcher bootstrap using the canonical ClientStack assets and translated labels. */
 final class GlobalChatbotLauncherBootstrap {
 
 	public function __construct(
 		private readonly IAssetResolver $assets,
-		private readonly ISettingsStore $settings,
 		private readonly IMvcView $view
 	) {}
 
@@ -95,7 +93,6 @@ final class GlobalChatbotLauncherBootstrap {
 			return (string)($bricks[$key] ?? '');
 		};
 
-		$settings = GlobalChatbotLauncherSettings::get($this->settings);
 		$attributes = [
 			'data-base3-global-chatbot-launcher' => null,
 			'data-ajax-url' => $renderUrl,
@@ -111,15 +108,20 @@ final class GlobalChatbotLauncherBootstrap {
 			'data-mode-docked-label' => $translation('window_mode_docked'),
 			'data-mode-cover-label' => $translation('window_mode_cover'),
 			'data-mode-fullscreen-label' => $translation('window_mode_fullscreen'),
+			'data-mode-menu-label' => $translation('window_mode_menu'),
+			'data-preferences-label' => $translation('window_preferences'),
+			'data-preference-resizable-overlay-label' => $translation('resizable_overlay'),
+			'data-preference-resizable-modal-label' => $translation('resizable_modal'),
+			'data-preference-resizable-docked-label' => $translation('resizable_docked'),
+			'data-preference-remember-last-mode-label' => $translation('remember_last_mode'),
+			'data-preference-reopen-overlay-label' => $translation('reopen_overlay'),
+			'data-preference-reopen-docked-label' => $translation('reopen_docked'),
 			'data-launcher-icon' => (string)($appearance['launcher_icon'] ?? ''),
 			'data-header-icon' => (string)($appearance['header_icon'] ?? ''),
 			'data-header-title' => (string)($appearance['header_title'] ?? $translation('launcher_label')),
 			'data-dock-target' => (string)($appearance['dock_target'] ?? ''),
 			'data-dock-header-target' => (string)($appearance['dock_header_target'] ?? '')
 		];
-		foreach ($settings as $key => $enabled) {
-			$attributes['data-' . str_replace('_', '-', $key)] = $enabled ? '1' : '0';
-		}
 		$escaped = [];
 		foreach ($attributes as $key => $value) {
 			$escaped[] = $value === null

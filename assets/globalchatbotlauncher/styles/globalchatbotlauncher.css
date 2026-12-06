@@ -1,3 +1,5 @@
+@import url("../../modulardropdown/styles/modulardropdown.css");
+
 #base3-chatbot-launcher {
 	position: fixed;
 	right: 20px;
@@ -358,4 +360,115 @@
 #base3-chatbot-panel .base3-chatbot-resize-handle:focus-visible {
 	outline: 3px solid #2455a4;
 	outline-offset: 2px;
+}
+
+/* The shared dropdown supplies the menu shell and action presentation. */
+#base3-chatbot-mode-menu {
+	width: auto;
+	min-width: 38px;
+	padding: 0 6px;
+}
+
+.base3-chatbot-mode-dropdown {
+	width: 320px;
+	color: #222;
+}
+
+.base3-chatbot-mode-dropdown .mg-menu-action {
+	min-height: 32px;
+}
+
+.base3-chatbot-mode-dropdown .mg-menu-action[aria-pressed="true"] {
+	background: #e8eefb;
+	font-weight: 600;
+}
+
+.base3-chatbot-mode-icon {
+	flex: 0 0 20px;
+	width: 20px;
+	height: 20px;
+}
+
+.base3-chatbot-mode-icon svg {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+.base3-chatbot-dropdown-heading {
+	font-weight: 600;
+	padding: 2px 4px 5px;
+}
+
+.base3-chatbot-preferences-section {
+	margin-top: 6px;
+	padding-top: 4px;
+	border-top: 1px solid #d8d8d8;
+}
+
+.base3-chatbot-mode-dropdown .mg-menu-action.base3-chatbot-preferences-toggle {
+	font-weight: 600;
+}
+
+.base3-chatbot-preferences-toggle::after {
+	content: "";
+	width: 7px;
+	height: 7px;
+	flex: 0 0 7px;
+	margin-inline-start: auto;
+	margin-inline-end: 4px;
+	border-right: 1.5px solid currentColor;
+	border-bottom: 1.5px solid currentColor;
+	transform: rotate(45deg);
+}
+
+.base3-chatbot-preferences-toggle[aria-expanded="true"]::after {
+	transform: rotate(225deg);
+}
+
+.base3-chatbot-preferences {
+	margin: 0;
+	padding: 4px 4px 0;
+	min-inline-size: 0;
+	border: 0;
+}
+
+.base3-chatbot-preferences[hidden] {
+	display: none !important;
+}
+
+.base3-chatbot-preferences label {
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+	padding: 5px 0;
+	min-height: 24px;
+	cursor: pointer;
+}
+
+.base3-chatbot-preferences input {
+	flex: 0 0 auto;
+	margin: 2px 0 0;
+}
+
+.base3-chatbot-preferences input:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
+}
+
+.base3-chatbot-mode-check {
+	margin-inline-start: auto;
+	flex: 0 0 16px;
+	width: 16px;
+	height: 16px;
+	visibility: hidden;
+}
+
+.base3-chatbot-mode-check svg {
+	width: 100%;
+	height: 100%;
+}
+
+.base3-chatbot-mode-dropdown .mg-menu-action[aria-pressed="true"] .base3-chatbot-mode-check {
+	visibility: visible;
 }
