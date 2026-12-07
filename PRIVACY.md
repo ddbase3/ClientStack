@@ -45,9 +45,9 @@ Whether an individual browser library later performs network requests, uses brow
 
 ### ModularGrid styling
 
-The ModularGrid zone spacing, uniform table separators, row-group border rules
-and scoped box-sizing rules in the development source and deployed CSS only
-affect presentation. They do not add data
+The ModularGrid zone spacing, uniform table separators, row-group border rules,
+scoped box-sizing rules and right-aligned row-action triggers in the development
+source and deployed CSS only affect presentation. They do not add data
 collection, browser storage, network requests or changes to the DOM. The box
 model is limited to the grid layout and its own menus, including menus mounted
 under the document body.
