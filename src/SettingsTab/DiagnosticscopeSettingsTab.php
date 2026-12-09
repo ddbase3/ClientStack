@@ -36,7 +36,7 @@ final class DiagnosticscopeSettingsTab extends AbstractSettingsTab {
 	}
 
 	public function getParentTabName(): ?string {
-		return 'governancesettingstab';
+		return 'base3settingstab';
 	}
 
 	public function getDisplayName(): ?string {
@@ -44,7 +44,7 @@ final class DiagnosticscopeSettingsTab extends AbstractSettingsTab {
 	}
 
 	public function getOrder(): int {
-		return 10;
+		return 110;
 	}
 
 	public function isVisible(): bool {

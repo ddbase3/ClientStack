@@ -30,6 +30,7 @@ use Base3\CoreFoundation\Usermanager\User;
 use Base3\ClientStack\Display\SettingsDisplay;
 use Base3\ClientStack\Display\TabControlDisplay;
 use Base3\ClientStack\SettingsTab\Base3SettingsTab;
+use Base3\ClientStack\SettingsTab\DiagnosticscopeSettingsTab;
 use Base3\ClientStack\SettingsTab\UsermanagerdebugSettingsTab;
 use PHPUnit\Framework\TestCase;
 use Base3\UiFoundation\Api\ISettingsTab;
@@ -104,6 +105,10 @@ final class SettingsDisplayRemainingCoverageTest extends TestCase {
 	public function testAvailableSettingsTabRendersThroughExistingTabControl(): void {
 		$translation = $this->translation();
 		$feature = $this->authorizedEntry($translation);
+		$authorization = $this->createStub(IAuthorizationService::class);
+		$authorization->method('getDefaultAuthority')->willReturn('base3');
+		$authorization->method('decide')->willReturn(AuthorizationDecision::allow());
+		$diagnostics = new DiagnosticscopeSettingsTab($translation, $authorization);
 		$assigned = [];
 		$view = $this->createStub(IMvcView::class);
 		$view->method('getBricks')->willReturn(['empty_message' => 'Nothing to configure']);
@@ -114,14 +119,14 @@ final class SettingsDisplayRemainingCoverageTest extends TestCase {
 		$links = $this->createStub(ILinkTargetService::class);
 		$links->method('getLink')->willReturn('/settings');
 		$map = $this->createStub(IClassMap::class);
-		$map->method('getInstancesByInterface')->willReturn([new Base3SettingsTab($translation), $feature]);
+		$map->method('getInstancesByInterface')->willReturn([$diagnostics, new Base3SettingsTab($translation), $feature]);
 		$tabControl = new TabControlDisplay($map, $view, $links);
 		$child = $this->createStub(IDisplay::class);
 		$child->method('getOutput')->willReturn('active-content');
 		$map->method('getInstanceByInterfaceName')->willReturnCallback(
 			static fn(string $type, string $name): mixed => match ($name) {
 				'tabcontroldisplay' => $tabControl,
-				'usermanagerdebugdisplay' => $child,
+				'usermanagerdebugdisplay', 'diagnosticscopedisplay' => $child,
 				default => null
 			}
 		);
@@ -133,6 +138,11 @@ final class SettingsDisplayRemainingCoverageTest extends TestCase {
 		self::assertSame('active-content', $assigned['content']);
 		self::assertSame('base3settingstab', $assigned['tabs'][0]['name']);
 		self::assertSame('usermanagerdebugdisplay', $assigned['tabs'][0]['displays'][0]['display']);
+		self::assertCount(1, $assigned['tabs']);
+		self::assertSame([
+			'usermanagerdebugsettingstab', 'diagnosticscopesettingstab'
+		], array_column($assigned['tabs'][0]['displays'], 'name'));
+		self::assertSame('diagnosticscopedisplay', $assigned['tabs'][0]['displays'][1]['display']);
 		self::assertFalse($assigned['initialLoadViaAjax']);
 	}
 

@@ -422,7 +422,7 @@ browser checks alone do not establish WCAG 2.2 AA conformance.
 
 ### Diagnostic administration
 
-The new `DiagnosticScopeDisplay` provides an administrator-only read-only diagnostics page. The backend checks `IAuthorizationService` for an explicit `system/admin` grant before listing or running checks. The compact Governance Diagnostics UI only starts an area upon user action (or through an explicitly scoped legacy deep link), expands the selected area in place, and runs each requested check through a separate CSRF-protected POST; the CSRF token is held in the existing authenticated session under `diagnostics.checks.csrf`. The response contains status, translated text, recommended action and measurements supplied by the check. ClientStack does not persist check results, does not introduce tracking or third-party requests and keeps the current results only in the live page DOM. Server-side access logging, session persistence and retention depend on the active host infrastructure. Plugin diagnostics must avoid returning sensitive content.
+The new `DiagnosticScopeDisplay` provides an administrator-only read-only diagnostics page. The backend checks `IAuthorizationService` for an explicit `system/admin` grant before listing or running checks. The compact Diagnostics UI under BASE3 only starts an area upon user action (or through an explicitly scoped legacy deep link), expands the selected area in place, and runs each requested check through a separate CSRF-protected POST; the CSRF token is held in the existing authenticated session under `diagnostics.checks.csrf`. The response contains status, translated text, recommended action and measurements supplied by the check. ClientStack does not persist check results, does not introduce tracking or third-party requests and keeps the current results only in the live page DOM. Server-side access logging, session persistence and retention depend on the active host infrastructure. Plugin diagnostics must avoid returning sensitive content.
 
 ### Diagnostic report clipboard export
 
@@ -457,7 +457,7 @@ decision. There is no new storage, network recipient or retention process.
 
 ## Diagnostics settings navigation
 
-Classmap discovery exposes the existing diagnostic scope display under Governance. Diagnostics retain the framework diagnostic report feature plus the `system/admin` requirement. Access decisions are delegated to the configured `IAuthorizationService` and are not cached or copied by the Settings navigation. The former launcher settings tab under Chatbot is removed.
+Classmap discovery exposes the existing diagnostic scope display under BASE3 instead of the former Governance group. The navigation change introduces no new processing, persistence or recipients. Diagnostics retain the framework diagnostic report feature plus the `system/admin` requirement. Access decisions are delegated to the configured `IAuthorizationService` and are not cached or copied by the Settings navigation. The former launcher settings tab under Chatbot is removed.
 
 The Agent Flow viewer exposes plugin-local flow JSON metadata and contents only after an allow decision for `agentflowadminsettingstab`. It does not persist the inspected flow definitions.
 
