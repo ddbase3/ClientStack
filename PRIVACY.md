@@ -547,3 +547,7 @@ persistence, export scope, recipient, or network request.
 The lighter native select and button palette, vertical grid spacing and Export
 popup positioning are presentation-only. Native platform controls and the
 existing dropdown owner are retained; processing and access scopes are unchanged.
+
+Grid visibility hardening is presentation-only. It preserves the existing
+selection state, export operations and authorized data flow. No additional
+data processing, network requests, recipients, persistence or access grants.

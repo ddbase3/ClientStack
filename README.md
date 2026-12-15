@@ -552,3 +552,5 @@ Groups and Features use `AuthorizationAudienceGrid.php` for the common grid/dial
 ## Administration grid conventions
 
 The Groups and Configuration creation actions use the shared blue primary control with `plus-lg`; manual list reload uses the neutral `arrow-clockwise` control and the standard localized Reload caption. Configuration and StateStore identities use the shared leading record icon. Groups and Features retain their shared audience-grid owner and the existing host administration operations.
+
+ModularGrid protects its existing semantic visibility states in embedded hosts: explicit `hidden` elements in grid layouts and the floating Export menu, empty zones and action status, and the idle infinite-scroll indicator. BulkActionsPlugin omits the action nodes when selection is empty; it does not rely on CSS to hide inactive copy/clear buttons. Keep the development and published CSS and renderer in sync. The shared browser smoke test checks conflicting host display declarations in both stylesheet orders without changing host controls outside the grid.
