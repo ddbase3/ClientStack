@@ -1,4 +1,12 @@
 <style>
+[data-base3-display="authorizationgroupsdisplay"] .base3-audience-primary {
+	background: #2f5d91;
+	border-color: #2f5d91;
+	color: #fff;
+}
+[data-base3-display="authorizationgroupsdisplay"] .base3-audience-primary:hover:not(:disabled) {
+	background: #284f7c;
+}
 .base3-authorization-editor {background:#fff;border:1px solid #d6d6d6;border-radius:6px;padding:18px;color:#333;max-width:100%;}
 .base3-authorization-editor.base3-audience-dialog-editor {background:transparent;border:0;padding:0;}
 .base3-authorization-editor h3 {margin:0 0 10px;font-size:1.2em;}

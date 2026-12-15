@@ -66,56 +66,6 @@ $expiresStateOptions = is_array($this->_['expiresStateOptions'] ?? null) ? $this
 		vertical-align: top;
 	}
 
-	.state-store-admin-top-actions {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		flex: 0 0 auto;
-	}
-
-	.state-store-admin-button {
-		appearance: none;
-		border: 1px solid #cfcfcf;
-		border-radius: 4px;
-		background: #fff;
-		color: #222;
-		cursor: pointer;
-		font: inherit;
-		font-size: 13px;
-		line-height: 1.3;
-		min-height: 28px;
-		padding: 4px 10px;
-		white-space: nowrap;
-	}
-
-	.state-store-admin-button:hover {
-		background: #f5f5f5;
-	}
-
-	.state-store-admin-button:focus-visible {
-		outline: 2px solid #86a8cf;
-		outline-offset: 2px;
-	}
-
-	.state-store-admin-button-primary {
-		background: #2f5d91;
-		border-color: #2f5d91;
-		color: #fff;
-	}
-
-	.state-store-admin-button-primary:hover {
-		background: #284f7c;
-	}
-
-	.state-store-admin-button-danger {
-		border-color: #c8a2a2;
-		color: #8a1f1f;
-	}
-
-	.state-store-admin-button-danger:hover {
-		background: #fff0f0;
-	}
-
 	.state-store-admin-cell-stack {
 		display: grid;
 		gap: 2px;
@@ -306,6 +256,8 @@ $expiresStateOptions = is_array($this->_['expiresStateOptions'] ?? null) ? $this
 		const MODULAR_DIALOG_URL = <?php echo json_encode($modularDialogJsUrl, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>;
 		const TYPE_OPTIONS = <?php echo json_encode($typeOptions, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>;
 		const EXPIRES_STATE_OPTIONS = <?php echo json_encode($expiresStateOptions, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>;
+		const GRID_TEXT = <?php echo json_encode($modularGridStrings, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;
+		const STATE_TEXT = <?php echo json_encode($stateStoreStrings, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;
 		const GRID_SELECTOR = '#state-store-admin-grid';
 		const LOG_SELECTOR = '#state-store-admin-output';
 		const BATCH_SIZE = 50;
@@ -373,8 +325,9 @@ $expiresStateOptions = is_array($this->_['expiresStateOptions'] ?? null) ? $this
 
 		function renderKey(value, row) {
 			const wrapper = createElement('state-store-admin-cell-stack');
-			const main = createElement('state-store-admin-cell-main', getText(row.key));
-			const sub = createElement('state-store-admin-cell-sub', 'Updated: ' + getText(row.updated_at));
+			const main = createElement('state-store-admin-cell-main');
+			main.appendChild(cellPresentation.createCellLabel(getText(row.key), { icon: 'database' }));
+			const sub = createElement('state-store-admin-cell-sub', STATE_TEXT.updatedAt + ': ' + getText(row.updated_at));
 
 			wrapper.appendChild(main);
 			wrapper.appendChild(sub);
@@ -438,7 +391,7 @@ $expiresStateOptions = is_array($this->_['expiresStateOptions'] ?? null) ? $this
 
 		async function refreshGrid() {
 			if(grid) {
-				await grid.execute('reload');
+				await grid.reload({ page: 1 });
 			}
 		}
 
@@ -821,15 +774,15 @@ $expiresStateOptions = is_array($this->_['expiresStateOptions'] ?? null) ? $this
 				layoutContributions() {
 					return [
 						{
-							zone: 'topLine1',
+							zone: 'toolbar',
 							order: 5,
 							render() {
 								const wrapper = document.createElement('div');
-								wrapper.className = 'state-store-admin-top-actions';
+								wrapper.className = 'mg-inline-buttons';
 
 								const refreshButton = createButton(
-									'state-store-admin-button',
-									'Refresh'
+									'mg-button',
+									GRID_TEXT.reload
 								);
 
 								refreshButton.addEventListener('click', async () => {
@@ -839,7 +792,7 @@ $expiresStateOptions = is_array($this->_['expiresStateOptions'] ?? null) ? $this
 									}
 								});
 
-								wrapper.appendChild(refreshButton);
+								wrapper.appendChild(cellPresentation.addControlIcon(refreshButton, 'arrow-clockwise'));
 
 								return wrapper;
 							}
@@ -907,12 +860,12 @@ $expiresStateOptions = is_array($this->_['expiresStateOptions'] ?? null) ? $this
 				children: [
 					{
 						type: 'zone',
-						key: 'topLine1',
+						key: 'toolbar',
 						className: 'state-store-admin-panel state-store-admin-panel--main'
 					},
 					{
 						type: 'zone',
-						key: 'topLine2',
+						key: 'filters',
 						className: 'state-store-admin-panel state-store-admin-panel--filters'
 					},
 					{
@@ -922,7 +875,7 @@ $expiresStateOptions = is_array($this->_['expiresStateOptions'] ?? null) ? $this
 					},
 					{
 						type: 'zone',
-						key: 'statusZone',
+						key: 'footerInfo',
 						className: 'state-store-admin-panel state-store-admin-panel--status'
 					}
 				]
@@ -963,7 +916,7 @@ $expiresStateOptions = is_array($this->_['expiresStateOptions'] ?? null) ? $this
 			});
 
 			grid = new ModularGrid(GRID_SELECTOR, {
-				strings: <?php echo json_encode($modularGridStrings, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>,
+				strings: GRID_TEXT,
 				layout,
 				adapter,
 				dataMode: 'server',
@@ -994,13 +947,13 @@ $expiresStateOptions = is_array($this->_['expiresStateOptions'] ?? null) ? $this
 				],
 				pluginOptions: {
 					search: {
-						zone: 'topLine1',
+						zone: 'toolbar',
 						order: 10,
 						label: 'Search',
 						placeholder: 'Search key, type, value or timestamp'
 					},
 					filters: {
-						zone: 'topLine2',
+						zone: 'filters',
 						order: 10,
 						stateKey: 'filters',
 						showClearButton: true,
@@ -1036,7 +989,7 @@ $expiresStateOptions = is_array($this->_['expiresStateOptions'] ?? null) ? $this
 						zone: ''
 					},
 					reset: {
-						zone: 'topLine1',
+						zone: 'toolbar',
 						order: 30,
 						label: 'Reset',
 						sections: ['query', 'filters', 'columns']
@@ -1046,12 +999,12 @@ $expiresStateOptions = is_array($this->_['expiresStateOptions'] ?? null) ? $this
 						sections: ['query', 'filters', 'columns']
 					},
 					info: {
-						zone: 'statusZone',
+						zone: 'footerInfo',
 						order: 10,
 						displayMode: 'loaded'
 					},
 					actionStatus: {
-						zone: 'statusZone',
+						zone: 'footerInfo',
 						element: document.querySelector(LOG_SELECTOR)
 					},
 					infiniteScroll: {

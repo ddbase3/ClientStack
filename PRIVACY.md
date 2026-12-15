@@ -529,3 +529,21 @@ The authorized list includes feature identifiers, labels, descriptions, permissi
 ### BASE3 Groups grid
 
 The authorized group inventory contains names, descriptions, code/managed origin, editability, the presence of fixed criteria, editable membership summaries (native IDs, role labels and criterion identifiers), and fallback status. Complete fixed and editable expressions are rendered in the selected group's authorized dialog, not in the grid's data projection. Creation, membership changes, fallback selection and removal use the existing host-owned group service and CSRF-protected same-origin HTML requests. No new recipients, browser persistence, identity store or membership evaluator are introduced. Responses use private no-store caching; denied responses clear the displayed list and close the editor. Unload aborts outstanding requests and destroys the grid and editor. The host's persistence, reference checks, retention and deletion rules remain authoritative. A committed server write cannot be undone by aborting its request; the full-catalog replacement contract has no new cross-request concurrency guarantee.
+
+## Administration grid presentation
+
+The toolbar and record-icon standardization does not introduce new data fields, persistence, browser storage, recipients or access grants. Configuration and StateStore still use their existing authorized reload/list operations; group and feature changes remain subject to the existing host administration boundary.
+
+### Grid selection and export
+
+Selection IDs remain in the existing grid instance state; no new browser persistence is enabled. The shared export UI delegates data retrieval, authorization, serialization and transfer to the owning application. The framed selection status and inner action buttons, grouped row menu and accessible selection labels do not add a data recipient or server-side storage. Non-record summary rows can be excluded from selection by the consuming owner. Actual clipboard and download retention is controlled by the client and domain owner.
+
+## ModularGrid control appearance
+
+The shared neutral button/select palette and inline placement of the export
+control are presentation-only. They introduce no additional processing,
+persistence, export scope, recipient, or network request.
+
+The lighter native select and button palette, vertical grid spacing and Export
+popup positioning are presentation-only. Native platform controls and the
+existing dropdown owner are retained; processing and access scopes are unchanged.

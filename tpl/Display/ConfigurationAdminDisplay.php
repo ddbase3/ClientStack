@@ -1,6 +1,7 @@
 <?php
 $this->loadBricks('Display');
 $modularGridStrings = $this->getBricks('clientstack_modulargrid');
+$configurationStrings = $this->getBricks('clientstack_configuration_admin');
 $modularGridCssUrl = (string) $this->_['modularGridCssUrl'];
 $modularGridJsUrl = (string) $this->_['modularGridJsUrl'];
 $modularDialogCssUrl = (string) $this->_['modularDialogCssUrl'];
@@ -64,44 +65,13 @@ $typeOptions = $this->_['typeOptions'];
 		vertical-align: top;
 	}
 
-	.configuration-admin-top-actions {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		flex: 0 0 auto;
-	}
-
-	.configuration-admin-button {
-		appearance: none;
-		border: 1px solid #cfcfcf;
-		border-radius: 4px;
-		background: #fff;
-		color: #222;
-		cursor: pointer;
-		font: inherit;
-		font-size: 13px;
-		line-height: 1.3;
-		min-height: 28px;
-		padding: 4px 10px;
-		white-space: nowrap;
-	}
-
-	.configuration-admin-button:hover {
-		background: #f5f5f5;
-	}
-
-	.configuration-admin-button:focus-visible {
-		outline: 2px solid #86a8cf;
-		outline-offset: 2px;
-	}
-
-	.configuration-admin-button-primary {
+	.configuration-admin-grid .configuration-admin-button-primary {
 		background: #2f5d91;
 		border-color: #2f5d91;
 		color: #fff;
 	}
 
-	.configuration-admin-button-primary:hover {
+	.configuration-admin-grid .configuration-admin-button-primary:hover:not(:disabled) {
 		background: #284f7c;
 	}
 
@@ -288,6 +258,8 @@ $typeOptions = $this->_['typeOptions'];
 		const MODULAR_GRID_URL = <?php echo json_encode($modularGridJsUrl, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>;
 		const MODULAR_DIALOG_URL = <?php echo json_encode($modularDialogJsUrl, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>;
 		const TYPE_OPTIONS = <?php echo json_encode($typeOptions, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>;
+		const CONFIGURATION_TEXT = <?php echo json_encode($configurationStrings, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;
+		const GRID_TEXT = <?php echo json_encode($modularGridStrings, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;
 		const GRID_SELECTOR = '#configuration-admin-grid';
 		const LOG_SELECTOR = '#configuration-admin-output';
 		const BATCH_SIZE = 50;
@@ -354,8 +326,9 @@ $typeOptions = $this->_['typeOptions'];
 
 		function renderName(value, row) {
 			const wrapper = createElement('configuration-admin-cell-stack');
-			const main = createElement('configuration-admin-cell-main', getText(row.key));
-			const sub = createElement('configuration-admin-cell-sub', 'Group: ' + getText(row.group));
+			const main = createElement('configuration-admin-cell-main');
+			main.appendChild(cellPresentation.createCellLabel(getText(row.key), { icon: 'gear' }));
+			const sub = createElement('configuration-admin-cell-sub', CONFIGURATION_TEXT.group + ': ' + getText(row.group));
 
 			wrapper.appendChild(main);
 			wrapper.appendChild(sub);
@@ -406,40 +379,7 @@ $typeOptions = $this->_['typeOptions'];
 		}
 
 		async function refreshGrid() {
-			if(!grid) {
-				return;
-			}
-
-			const commands = ['reloadData', 'reload', 'refreshData', 'refresh'];
-
-			if(typeof grid.execute === 'function') {
-				for(const commandName of commands) {
-					try {
-						const result = grid.execute(commandName);
-
-						if(result && typeof result.then === 'function') {
-							await result;
-						}
-
-						return;
-					}
-					catch(error) {}
-				}
-			}
-
-			for(const methodName of commands) {
-				if(typeof grid[methodName] === 'function') {
-					const result = grid[methodName]();
-
-					if(result && typeof result.then === 'function') {
-						await result;
-					}
-
-					return;
-				}
-			}
-
-			window.location.reload();
+			if (grid) await grid.reload({ page: 1 });
 		}
 
 		function getEditorElements() {
@@ -792,27 +732,26 @@ $typeOptions = $this->_['typeOptions'];
 				layoutContributions() {
 					return [
 						{
-							zone: 'topLine1',
+							zone: 'toolbar',
 							order: 5,
 							render() {
 								const wrapper = document.createElement('div');
-								wrapper.className = 'configuration-admin-top-actions';
+								wrapper.className = 'mg-inline-buttons';
 
 								const addButton = createButton(
-									'configuration-admin-button configuration-admin-button-primary',
-									'Add configuration value'
+									'mg-button configuration-admin-button-primary',
+									CONFIGURATION_TEXT.addConfigurationValue
 								);
 
 								const reloadButton = createButton(
-									'configuration-admin-button',
-									'Reload configuration'
+									'mg-button',
+									GRID_TEXT.reload
 								);
 
 								addButton.addEventListener('click', () => openEditor(null));
 								reloadButton.addEventListener('click', () => reloadConfiguration());
 
-								wrapper.appendChild(addButton);
-								wrapper.appendChild(reloadButton);
+								wrapper.append(cellPresentation.addControlIcon(addButton, 'plus-lg'), cellPresentation.addControlIcon(reloadButton, 'arrow-clockwise'));
 
 								return wrapper;
 							}
@@ -870,12 +809,12 @@ $typeOptions = $this->_['typeOptions'];
 				children: [
 					{
 						type: 'zone',
-						key: 'topLine1',
+						key: 'toolbar',
 						className: 'configuration-admin-panel configuration-admin-panel--main'
 					},
 					{
 						type: 'zone',
-						key: 'topLine2',
+						key: 'filters',
 						className: 'configuration-admin-panel configuration-admin-panel--filters'
 					},
 					{
@@ -885,7 +824,7 @@ $typeOptions = $this->_['typeOptions'];
 					},
 					{
 						type: 'zone',
-						key: 'statusZone',
+						key: 'footerInfo',
 						className: 'configuration-admin-panel configuration-admin-panel--status'
 					}
 				]
@@ -921,7 +860,7 @@ $typeOptions = $this->_['typeOptions'];
 			});
 
 			grid = new ModularGrid(GRID_SELECTOR, {
-				strings: <?php echo json_encode($modularGridStrings, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>,
+				strings: GRID_TEXT,
 				layout,
 				adapter,
 				dataMode: 'server',
@@ -951,13 +890,13 @@ $typeOptions = $this->_['typeOptions'];
 				],
 				pluginOptions: {
 					search: {
-						zone: 'topLine1',
+						zone: 'toolbar',
 						order: 10,
 						label: 'Search',
 						placeholder: 'Search group, key, type or value'
 					},
 					filters: {
-						zone: 'topLine2',
+						zone: 'filters',
 						order: 10,
 						stateKey: 'filters',
 						showClearButton: true,
@@ -994,7 +933,7 @@ $typeOptions = $this->_['typeOptions'];
 						zone: ''
 					},
 					reset: {
-						zone: 'topLine1',
+						zone: 'toolbar',
 						order: 30,
 						label: 'Reset',
 						sections: ['query', 'filters', 'columns']
@@ -1004,12 +943,12 @@ $typeOptions = $this->_['typeOptions'];
 						sections: ['query', 'filters', 'columns']
 					},
 					info: {
-						zone: 'statusZone',
+						zone: 'footerInfo',
 						order: 10,
 						displayMode: 'loaded'
 					},
 					actionStatus: {
-						zone: 'statusZone',
+						zone: 'footerInfo',
 						element: document.querySelector(LOG_SELECTOR)
 					},
 					rowActions: {

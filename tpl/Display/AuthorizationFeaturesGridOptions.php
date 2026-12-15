@@ -1,4 +1,4 @@
-		const toolbar = [];
+		const toolbar = [reload];
 		const fields = [
 			...assignmentFields,
 			{ key: 'directGroups', label: text.direct_group, type: 'text', match: 'contains' },

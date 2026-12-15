@@ -1,6 +1,7 @@
 		const toolbar = [
-			toolbarButton(text.create, 'plus-lg', () => openEditor({ action: 'create_form', submitAction: 'create', title: text.create_title, submitLabel: text.create, successMessage: text.created }), 3),
-			toolbarButton(text.default_group, 'gear', () => openEditor({ action: 'fallback_form', submitAction: 'fallback', title: text.default_group, successMessage: text.default_saved }), 6)
+			toolbarButton(text.create, 'plus-lg', () => openEditor({ action: 'create_form', submitAction: 'create', title: text.create_title, submitLabel: text.create, successMessage: text.created }), true),
+			reload,
+			toolbarButton(text.default_group, 'gear', () => openEditor({ action: 'fallback_form', submitAction: 'fallback', title: text.default_group, successMessage: text.default_saved }))
 		];
 		const fields = [
 			{ key: 'source', label: text.source, type: 'select', match: 'equals', options: [

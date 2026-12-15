@@ -50,15 +50,15 @@ $rootId = 'clientstack-' . $gridKind . 's-' . bin2hex(random_bytes(6));
 			for (const control of controls) control.disabled = Boolean(request || dialog || disposed || denied);
 		}
 
-		function toolbarButton(label, icon, onClick, order) {
+		function toolbarButton(label, icon, onClick, primary = false) {
 			const button = document.createElement('button');
 			button.type = 'button';
-			button.className = 'mg-button';
+			button.className = primary ? 'mg-button base3-audience-primary' : 'mg-button';
 			button.textContent = label;
 			addControlIcon(button, icon);
 			button.addEventListener('click', onClick);
 			controls.push(button);
-			return { zone: 'toolbar', order, render: () => button };
+			return button;
 		}
 
 		async function loadHtml(body = null, saving = false) {
@@ -178,10 +178,16 @@ $rootId = 'clientstack-' . $gridKind . 's-' . bin2hex(random_bytes(6));
 				...assignmentTypes.map(value => ({ value, label: text['assignment_' + value] }))
 			] }
 		];
+		const reload = toolbarButton(text.reload, 'arrow-clockwise', reloadList);
 		<?php require $gridOptionsTemplate; ?>
-		const actions = { name: kind + 'AdminActions', layoutContributions: [
-			...toolbar, toolbarButton(text.reload, 'arrow-clockwise', reloadList, 5)
-		] };
+		const actions = { name: kind + 'AdminActions', layoutContributions: [{
+			zone: 'toolbar', order: 5, render() {
+				const wrapper = document.createElement('div');
+				wrapper.className = 'mg-inline-buttons';
+				wrapper.append(...toolbar);
+				return wrapper;
+			}
+		}] };
 		const grid = new ModularGrid(root.querySelector(selector('grid')), {
 			strings, adapter,
 			layout: { type: 'stack', children: [

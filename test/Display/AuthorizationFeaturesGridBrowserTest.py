@@ -90,6 +90,16 @@ with sync_playwright() as p:
 				assert page.locator('.mg-table-scroll').evaluate('(e)=>e.clientHeight')==(540 if w>900 else 420)
 				assert page.locator('thead .mg-row-actions-trigger').count()==1
 				assert [s.strip() for s in toolbar.get_by_role('button').all_text_contents()[:3]]==['Gruppe erstellen','Neu laden','Optionale Standardgruppe']
+				create=toolbar.get_by_role('button',name='Gruppe erstellen',exact=True)
+				reload=toolbar.get_by_role('button',name='Neu laden',exact=True)
+				assert create.evaluate('(node)=>getComputedStyle(node).backgroundColor')=='rgb(47, 93, 145)'
+				assert create.evaluate('(node)=>getComputedStyle(node).color')=='rgb(255, 255, 255)'
+				for button,icon in [(create,'plus-lg'),(reload,'arrow-clockwise')]:
+					expected=page.evaluate("async ([url,icon])=>(await import(url)).createIcon(icon).outerHTML",[f'test/{copy}/index.js',icon])
+					assert button.locator('svg.mg-icon').evaluate('(node)=>node.outerHTML')==expected
+					assert button.evaluate('(node)=>node.parentElement.classList.contains("mg-inline-buttons")')
+				assert rows.locator('td[data-mg-column-key="name"] .mg-cell-label > svg.mg-icon').count()==5
+				reload.click();page.wait_for_function('window.requests.length>0');page.wait_for_function('document.querySelectorAll("tbody .mg-row").length===5')
 				def wait_rows(count):
 					page.wait_for_function('(n)=>document.querySelectorAll("tbody .mg-row").length===n',arg=count)
 				def action(name,label):
