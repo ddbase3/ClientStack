@@ -52,7 +52,7 @@ final class ClientStackLogAndServicesCoverageTest extends TestCase {
 
 	private function logDisplay(bool $allowed, IRequest $request, ILogger $logger, array &$values): LogAdminDisplay {
 		$link = $this->createStub(ILinkTargetService::class);
-		$link->method('getLink')->willReturn('/base3/logs?out=json');
+		$link->method('getLink')->willReturnCallback(static fn(array $target, array $params): string => '/base3/logs?' . http_build_query(array_merge($target, $params)));
 		$assets = $this->createStub(IAssetResolver::class);
 		$assets->method('resolve')->willReturnCallback(static fn(string $path): string => '/asset/' . $path);
 		return new LogAdminDisplay($request, $this->view($values),
@@ -109,7 +109,7 @@ final class ClientStackLogAndServicesCoverageTest extends TestCase {
 		$values = [];
 		$display = $this->logDisplay(true, $this->createStub(IRequest::class), $this->createStub(ILogger::class), $values);
 		self::assertSame('view-ok', $display->getOutput());
-		self::assertSame('/base3/logs?out=json', $values['endpoint']);
+		self::assertSame('/base3/logs?name=logadmindisplay&out=json&action=tail', $values['endpoint']);
 		self::assertSame('/asset/plugin/ClientStack/assets/modulargrid/index.js', $values['modularGridJsUrl']);
 		self::assertStringContainsString('log viewer', $display->getHelp());
 		$display->setData(['ignored' => true]);

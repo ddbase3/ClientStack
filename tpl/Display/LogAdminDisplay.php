@@ -33,7 +33,8 @@ $logAdminId = 'clientstack-log-' . bin2hex(random_bytes(6));
 		const adapter = new AjaxAdapter({
 			url: <?php echo json_encode($this->_['endpoint'], $jsonFlags); ?>,
 			fetchOptions: { cache: 'no-store', credentials: 'same-origin' },
-			mapRequest: () => ({ action: 'tail', scope: scope.value, num: 100 }),
+			// The link target service owns the fixed action; query data must not replace it.
+			mapRequest: () => ({ scope: scope.value, num: 100 }),
 			mapResponse(payload) {
 				if(payload?.status !== 'ok' || !Array.isArray(payload.data?.logs) || !Array.isArray(payload.data?.scopes)) {
 					throw new Error(text.loadFailed);

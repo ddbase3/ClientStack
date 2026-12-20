@@ -109,7 +109,8 @@ $jobsAdminId = 'clientstack-jobs-' . bin2hex(random_bytes(6));
 			url: endpoint,
 			headers: { Accept: 'application/json' },
 			fetchOptions: { cache: 'no-store', credentials: 'same-origin' },
-			mapRequest: () => ({ action: 'list' }),
+			// The fixed list action is already part of the resolved endpoint.
+			mapRequest: () => ({}),
 			mapResponse(payload) {
 				if(payload?.status !== 'ok' || !Array.isArray(payload.data?.jobs)) {
 					throw new Error(text.load_failed);

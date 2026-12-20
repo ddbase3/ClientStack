@@ -334,13 +334,15 @@ final class JobsAdminDisplay implements IDisplay {
 	}
 
 	private function buildEndpointBase(): string {
+		// Resolve the fixed GET list action through the host link service.
+		// The existing POST action has precedence in handleJson().
 		return $this->linkTargetService->getLink(
 			[
 				'name' => self::getName(),
 				'out' => 'json'
 			],
 			[
-				'action' => ''
+				'action' => 'list'
 			]
 		);
 	}

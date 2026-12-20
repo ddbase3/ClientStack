@@ -41,7 +41,7 @@ final class JobsAdminAdditionalCoverageTest extends TestCase {
 		$classmap ??= $this->createStub(IClassMap::class);
 		$view ??= $this->createStub(IMvcView::class);
 		$links = $this->createStub(ILinkTargetService::class);
-		$links->method('getLink')->willReturn('/jobs?out=json');
+		$links->method('getLink')->willReturnCallback(static fn(array $target, array $params): string => '/jobs?' . http_build_query(array_merge($target, $params)));
 		$auth = $this->createStub(IAuthorizationService::class);
 		$auth->method('getDefaultAuthority')->willReturn('base3');
 		$auth->method('decide')->willReturn(AuthorizationDecision::allow());
@@ -81,7 +81,7 @@ final class JobsAdminAdditionalCoverageTest extends TestCase {
 		self::assertSame(10, $assigned['prioMax']);
 		self::assertSame('job', $assigned['configGroup']);
 		self::assertSame(str_repeat('x', 64), $assigned['csrf']);
-		self::assertSame('/jobs?out=json', $assigned['endpoint']);
+		self::assertSame('/jobs?name=jobsadmindisplay&out=json&action=list', $assigned['endpoint']);
 		self::assertSame('/plugin/ClientStack/assets/modulargrid/index.js', $assigned['modularGridJsUrl']);
 		self::assertSame('/plugin/ClientStack/assets/modulargrid/styles/modulargrid.css', $assigned['modularGridCssUrl']);
 		self::assertStringContainsString('job control panel', $display->getHelp());

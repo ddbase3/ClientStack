@@ -2,7 +2,7 @@
 	"manifestVersion": 1,
 	"name": "ClientStack",
 	"namespace": "Base3\\ClientStack",
-	"version": "5.0.6",
+	"version": "5.0.7",
 	"description": "Centralized asset management and reusable browser UI components for BASE3.",
 	"license": "GPL-3.0-or-later",
 	"maintainers": [
