@@ -14,7 +14,8 @@
 .base3-authorization-editor legend {font-size:1em;font-weight:600;padding:0 6px;margin-bottom:0;}
 .base3-authorization-editor label {font-weight:normal;}
 /* Host CSS must not override the visibility of inactive assignment fields. */
-.base3-authorization-editor [hidden] {display:none !important;}
+.base3-authorization-editor [hidden],
+.base3-audience-editor [hidden] {display:none !important;}
 .base3-audience-editor {container-type:inline-size;}
 .base3-audience-row {
 	display:grid;
@@ -97,4 +98,6 @@
 	.base3-audience-properties {grid-template-columns:minmax(0,1fr);}
 	.base3-audience-row[data-kind="expression"] {grid-template-areas:"kind" "target" "remove";}
 }
+.base3-audience-editor--single-user .base3-audience-row {grid-template-columns:minmax(0,1fr);grid-template-areas:"target";padding:0;border:0;}
+.base3-audience-editor--single-user .base3-audience-user-target {max-width:100%;}
 </style>

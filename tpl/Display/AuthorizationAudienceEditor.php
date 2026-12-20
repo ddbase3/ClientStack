@@ -5,6 +5,7 @@
 /** @var bool $allowRoles */
 /** @var array $availableGroups */
 /** @var array $criterionOptions */
+$singleUser = $singleUser ?? false;
 $roleOptions = [];
 foreach ((array)($this->_['roleOptions'] ?? []) as $role) {
 	if (!is_array($role)) continue;
@@ -18,7 +19,7 @@ $schemaCatalog = [];
 foreach ($criterionOptions as $criterion) $schemaCatalog[$criterion['name']] = $criterion['schema'];
 $esc = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 ?>
-<div class="base3-audience-editor" data-audience-editor data-counter="<?php echo count($editorRows); ?>"
+<div class="base3-audience-editor<?php echo $singleUser ? ' base3-audience-editor--single-user' : ''; ?>" data-audience-editor data-counter="<?php echo count($editorRows); ?>"
 	data-schemas="<?php echo $esc(json_encode($schemaCatalog, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)); ?>"
 	data-audience-search-endpoint="<?php echo $esc((string)($this->_['userSearchEndpoint'] ?? '')); ?>"
 	data-audience-search-scope="<?php echo $esc((string)($this->_['userSearchScope'] ?? '')); ?>"
@@ -53,6 +54,6 @@ $esc = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUB
 	<template data-audience-template>
 		<?php $rowIndex = '__INDEX__'; $rule = []; require __DIR__ . '/AuthorizationAudienceRow.php'; ?>
 	</template>
-	<button class="btn btn-default" type="button" data-audience-add><?php echo $esc($t('add_assignment', 'Add assignment')); ?></button>
-	<p class="base3-audience-hint"><?php echo $esc($t('assignment_hint', 'Assignments are combined with OR. Advanced expressions support AND, OR and NOT.')); ?></p>
+	<button class="btn btn-default" type="button" data-audience-add<?php echo $singleUser ? ' hidden' : ''; ?>><?php echo $esc($t('add_assignment', 'Add assignment')); ?></button>
+	<p class="base3-audience-hint"<?php echo $singleUser ? ' hidden' : ''; ?>><?php echo $esc($t('assignment_hint', 'Assignments are combined with OR. Advanced expressions support AND, OR and NOT.')); ?></p>
 </div>

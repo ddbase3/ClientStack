@@ -118,7 +118,17 @@
 		label.textContent = displayName + ((definition.required) ? ' *' : '');
 		const types = Array.isArray(definition.type) ? definition.type : [definition.type];
 		let input;
-		if (Array.isArray(definition.enum)) {
+		if (types.includes('array') && Array.isArray(definition.items?.enum)) {
+			input = document.createElement('select');
+			input.multiple = true;
+			definition.items.enum.forEach((v,i) => {
+				const option = document.createElement('option');
+				option.value = String(v);
+				option.textContent = definition.items.enumNames?.[i] ?? String(v);
+				option.selected = (value || []).map(String).includes(String(v));
+				input.append(option);
+			});
+		} else if (Array.isArray(definition.enum)) {
 			input = document.createElement('select');
 			for (const option of definition.enum) {
 				const item = document.createElement('option');
@@ -141,8 +151,8 @@
 		input.dataset.criterionProperty = name;
 		input.dataset.criterionType = types[0] || 'string';
 		if (input.type === 'checkbox') input.checked = value === true;
-		else if (Array.isArray(value)) input.value = value.join(', ');
-		else if (value !== undefined && value !== null) input.value = String(value);
+		else if (Array.isArray(value) && !input.multiple) input.value = value.join(', ');
+		else if (value !== undefined && value !== null && !input.multiple) input.value = String(value);
 		if (definition.description) input.title = String(definition.description);
 		label.append(input);
 		return label;
@@ -180,6 +190,7 @@
 			const property = input.dataset.criterionProperty;
 			const type = input.dataset.criterionType;
 			if (type === 'boolean') data[property] = input.checked;
+			else if (input.multiple) data[property] = [...input.selectedOptions].map(o => Number(o.value));
 			else if (input.value.trim() === '') delete data[property];
 			else if (type === 'array') {
 				const itemType = (properties[property].items || {}).type;
@@ -199,6 +210,91 @@
 			if (reset) sync(input);
 		}
 		schemaText.textContent = Object.keys(properties).length ? editor.dataset.schemaFieldsHint : editor.dataset.schemaNoFields;
+	}
+	function configureExpression(editor, row, reset) {
+		const container = row.querySelector('[data-audience-properties]');
+		const area = row.querySelector('[data-audience-json]');
+		const schemaCatalog = JSON.parse(editor.dataset.schemas || '{}');
+		const groupOptions = [...(row.querySelector('[data-audience-group]')?.options || [])].filter(o=>o.value);
+		const criterionOptions = [...row.querySelector('[data-audience-criterion]').options].filter(o=>o.value);
+		const kindOptions = [...row.querySelector('[data-audience-kind]').options];
+		const labelFor = kind => kindOptions.find(o=>o.value===kind)?.textContent || kind;
+		const addLabel = editor.querySelector('[data-audience-add]').textContent;
+		const removeLabel = row.querySelector('[data-audience-remove]').textContent;
+		let root;
+		const sync = () => { if (root) area.value = JSON.stringify(root.read()); };
+		function element(tag, text) {
+			const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;
+		}
+		function create(value, depth=0) {
+			if(depth>12) throw new Error('expression depth');
+			const field=element('fieldset'), select=element('select'), body=element('div');
+			select.setAttribute('aria-label',labelFor('expression'));
+			for (const [key,label] of [['all','AND'],['any','OR'],['not','NOT'],...(groupOptions.length?[['group',labelFor('group')]]:[]),['criterion',labelFor('criterion')]]) {
+				const option=element('option',label);option.value=key;select.append(option);
+			}
+			select.value=Object.keys(value || {}).find(k=>['all','any','not','group','criterion'].includes(k)) || 'all';
+			let read;
+			function render(v={}) {
+				body.replaceChildren();
+				const kind=select.value;
+				if (kind==='all'||kind==='any'||kind==='not') {
+					const children=[];
+					const add=(value={})=>{
+						const child=create(value,depth+1);
+						const wrapper=element('div');wrapper.append(child.element);
+						if(kind!=='not'){
+							const remove=element('button',removeLabel);remove.type='button';
+							remove.onclick=()=>{children.splice(children.indexOf(child),1);wrapper.remove();sync();};
+							wrapper.append(remove);
+						}
+						children.push(child);body.append(wrapper);
+					};
+					if(kind==='not')add(v.not || {criterion:''});
+					else {
+						(v[kind] || [{criterion:''}]).forEach(add);
+						const button=element('button',addLabel);button.type='button';
+						button.onclick=()=>{add({criterion:''});sync();};
+						body.append(button);
+					}
+					read=()=>({[kind]:kind==='not'?children[0].read():children.map(c=>c.read())});
+				} else {
+					const target=element('select');target.setAttribute('aria-label',labelFor(kind));
+					const options=kind==='group'?groupOptions:criterionOptions;
+					for(const opt of options)target.append(opt.cloneNode(true));
+					target.value=v[kind] || '';
+					body.append(target);
+					const fields=element('div');body.append(fields);
+					let readConfig=()=>({});
+					function renderFields(current={}) {
+						fields.replaceChildren();
+						const schema=schemaCatalog[target.value] || {};
+						const controls=Object.entries(schema.properties || {}).map(([key,definition])=>{
+							const field=fieldInput(key,definition.title||key,definition,current[key],editor.dataset.arrayPlaceholder);
+							fields.append(field);return [key,field.querySelector('[data-criterion-property]'),definition];
+						});
+						readConfig=()=>Object.fromEntries(controls.flatMap(([key,input,def])=>{
+							if(input.type==='checkbox')return [[key,input.checked]];
+							if(input.multiple)return [[key,[...input.selectedOptions].map(o=>Number(o.value))]];
+							if(!input.value.trim())return [];
+							if(def.type==='array')return [[key,input.value.split(',').map(s=>s.trim()).filter(Boolean).map(s=>def.items?.type==='integer'?Number(s):s)]];
+							return [[key,['integer','number'].includes(def.type)?Number(input.value):input.value]];
+						}));
+					}
+					if(kind==='criterion')renderFields(v.config);
+					target.onchange=()=>{if(kind==='criterion')renderFields();sync();};
+					fields.oninput=sync;fields.onchange=sync;
+					read=()=>kind==='group'?{group:target.value}:{criterion:target.value,config:readConfig()};
+				}
+			}
+			select.onchange=()=>{render();sync();};
+			render(value);field.append(select,body);return {element:field,read:()=>read()};
+		}
+		container.replaceChildren();
+		root=create(reset?{}:readConfig(row));
+		container.append(root.element);
+		row.querySelector('[data-audience-json-wrap]').hidden=true;
+		sync();
 	}
 	function configureRow(editor, row, reset = false) {
 		const kind = row.querySelector('[data-audience-kind]').value;
@@ -246,6 +342,7 @@
 		row.querySelector('[data-audience-json-wrap]').hidden = kind !== 'expression';
 		row.querySelector('[data-audience-json-label]').textContent = kind === 'expression' ? editor.dataset.expressionLabel : editor.dataset.configLabel;
 		if (kind === 'criterion') configureCriterion(editor, row, reset);
+		else if (kind === 'expression') configureExpression(editor,row,reset);
 		else {
 			// Remove fields from the previous criterion without changing the underlying JSON value.
 			row.querySelector('[data-audience-properties]').replaceChildren();

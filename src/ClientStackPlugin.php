@@ -53,6 +53,9 @@ class ClientStackPlugin implements IPlugin, ICheck {
 	public function init() {
 		$this->container
 			->set(self::getName(), $this, IContainer::SHARED)
+			->set(\Base3\UiFoundation\Api\IAudienceEditorView::class, fn($c) => new \Base3\ClientStack\Display\AudienceEditorView(
+				$c->get(IMvcView::class), $c->get(IAssetResolver::class), $c->get(\Base3\CoreFoundation\LinkTarget\Api\ILinkTargetService::class)
+			), IContainer::SHARED | IContainer::NOOVERWRITE)
 			->set(GlobalChatbotLauncherBootstrap::class, fn($c) => new GlobalChatbotLauncherBootstrap(
 				$c->get(IAssetResolver::class), $c->get(IMvcView::class)
 			), IContainer::SHARED)

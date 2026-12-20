@@ -17,6 +17,7 @@
 
 namespace Base3\ClientStack\Test\Display;
 
+use Base3\CoreFoundation\Api\IClassMap;
 use Base3\CoreFoundation\Api\IRequest;
 use Base3\CoreFoundation\Authorization\Api\IAuthorizationService;
 use Base3\CoreFoundation\Authorization\Dto\AuthorizationDecision;
@@ -55,7 +56,7 @@ final class AuthorizationAudienceUserSearchDisplayTest extends TestCase {
 		$session->method('started')->willReturn(true);
 		$session->method('get')->willReturnCallback(static fn(string $key) => in_array($key, ['authorization.groups.csrf', 'authorization.features.csrf'], true) ? self::TOKEN : null);
 		$users = $this->createMock(IUsermanager::class);
-		$endpoint = new AuthorizationAudienceUserSearchDisplay($authorization, $administration, $users, $request, $session);
+		$endpoint = new AuthorizationAudienceUserSearchDisplay($authorization, $administration, $users, $request, $session, $this->createStub(IClassMap::class));
 		return [$endpoint, $users, $administration];
 	}
 

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><meta charset="UTF-8"><title>Schema form smoke</title>
+<link rel="stylesheet" href="../../assets/schemaform/styles/schemaform.css">
+<body><output id="result">PENDING</output>
+<script type="module">
+import {createEditor,createPolicyEditor} from '../../assets/schemaform/index.js';
+const labels={policy:'Policy',field_value:'Value',remove_assignment:'Remove',add_assignment:'Add'};
+const assert=(condition)=>{if(!condition)throw new Error('assertion failed');};
+try {
+	const edit=createEditor({type:'object',required:['n','flag'],properties:{n:{type:'integer',minimum:1},flag:{type:'boolean'},kind:{type:'string',enum:['a','b']}}},{n:7,flag:true,kind:'b'},labels);
+	document.body.append(edit.element);
+	assert(JSON.stringify(edit.read())===JSON.stringify({n:7,flag:true,kind:'b'}));
+	edit.element.querySelector('input[type=number]').value='0';
+	let denied=false;try{edit.read();}catch(_){denied=true;}assert(denied);
+	const options={intervaljobpolicy:{label:'Interval',id:'intervaljobpolicy',schema:{type:'object',required:['seconds'],properties:{seconds:{type:'integer'},id:{type:'string'}}}},alljobexecutionpolicy:{label:'All',id:'alljobexecutionpolicy',schema:{type:'array',items:{properties:{policy:{type:'string'}}}}}};
+	const value={policy:'alljobexecutionpolicy',data:{items:[{policy:'intervaljobpolicy',data:{seconds:60,id:'ignored'}}]}};
+	const timing=createPolicyEditor(options,value,labels);
+	document.body.append(timing.element);
+	assert(JSON.stringify(timing.read())===JSON.stringify({policy:'alljobexecutionpolicy',data:{items:[{policy:'intervaljobpolicy',data:{seconds:60}}]}}));
+	const schema={type:'array',title:'Weekdays',description:'Choose at least one weekday.',uniqueItems:true,minItems:1,items:{enum:[1,2,3],enumNames:['Monday','Tuesday','Wednesday']}};
+	const choices=createEditor(schema,[1],labels);
+	document.body.append(choices.element);
+	const group=choices.element.querySelector('[data-base3-schemaform-enum-list]');
+	assert(group && group.getAttribute('role')==='group');
+	assert(document.getElementById(group.getAttribute('aria-labelledby')).textContent==='Weekdays');
+	assert(document.getElementById(group.getAttribute('aria-describedby')).textContent===schema.description);
+	assert(!choices.element.querySelector('select[multiple]'));
+	const checkLabels=group.querySelectorAll('label');
+	checkLabels[1].querySelector('span').click();
+	assert(JSON.stringify(choices.read())==='[1,2]');
+	checkLabels[0].click();
+	checkLabels[1].click();
+	denied=false;try{choices.read();}catch(_){denied=true;}assert(denied);
+	assert(document.activeElement===checkLabels[0].querySelector('input'));
+	assert(group.getAttribute('aria-invalid')==='true');
+	checkLabels[2].click();
+	assert(!group.hasAttribute('aria-invalid'));
+	assert(JSON.stringify(choices.read())==='[3]');
+	document.getElementById('result').textContent='PASS';
+} catch(error){document.getElementById('result').textContent='FAIL: '+error.message;}
+</script></body></html>

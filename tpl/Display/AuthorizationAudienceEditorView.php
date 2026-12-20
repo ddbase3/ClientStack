@@ -1,0 +1,10 @@
+<?php declare(strict_types=1);
+$editorPrefix = 'audience';
+$editorRows = $this->_['rows'];
+$availableGroups = $this->_['groups'];
+$criterionOptions = $this->_['criteria'];
+$singleUser = (bool)$this->_['singleUser'];
+$allowGroups = !$singleUser;
+$allowRoles = !$singleUser;
+$t = fn($key, $unused = '') => (string)$this->_['translations'][$key];
+require __DIR__ . '/AuthorizationAudienceEditor.php';

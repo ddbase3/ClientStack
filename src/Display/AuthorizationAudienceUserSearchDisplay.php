@@ -17,6 +17,7 @@
 
 namespace Base3\ClientStack\Display;
 
+use Base3\CoreFoundation\Api\IClassMap;
 use Base3\CoreFoundation\Api\IDisplay;
 use Base3\CoreFoundation\Api\IRequest;
 use Base3\CoreFoundation\Authorization\Api\IAuthorizationService;
@@ -30,7 +31,7 @@ use RuntimeException;
 use Throwable;
 use Base3\UiFoundation\Api\IAuthorizationAudienceAdministrationService;
 
-/** Authorized, read-only user option source shared by the groups and features editors. */
+/** Authorized, read-only user option source for the groups, features and discovered audience editors. */
 final class AuthorizationAudienceUserSearchDisplay implements IDisplay {
 
 	private const CSRF_KEYS = [
@@ -46,7 +47,8 @@ final class AuthorizationAudienceUserSearchDisplay implements IDisplay {
 		private readonly IAuthorizationAudienceAdministrationService $administration,
 		private readonly IUsermanager $usermanager,
 		private readonly IRequest $request,
-		private readonly ISession $session
+		private readonly ISession $session,
+		private readonly IClassMap $classes
 	) {}
 
 	/**
@@ -68,7 +70,9 @@ final class AuthorizationAudienceUserSearchDisplay implements IDisplay {
 	/**
 	 * Return minimal native user identity options for an authorized audience administrator.
 	 * The source endpoint accepts form-encoded POST requests only; a valid editor session
-	 * CSRF token and both BASE3 and host administration decisions are mandatory.
+	 * CSRF token and the applicable authorization decisions are mandatory.
+	 * Groups and features require BASE3 system administration and host administration.
+	 * Discovered scopes require their declared feature and their own CSRF token.
 	 * Never returns email addresses, roles, other user attributes or full directories.
 	 *
 	 * @param string $out Output format; only json is supported
@@ -87,12 +91,19 @@ final class AuthorizationAudienceUserSearchDisplay implements IDisplay {
 			header('X-Content-Type-Options: nosniff');
 		}
 		try {
-			if (!$this->authorization->decide(new AuthorizationRequest(
-				$this->authorization->getDefaultAuthority(), Permission::for('system', 'admin')
-			))->isAllowed()) {
-				return $this->error(403, 'Access denied.');
+			$scope = $this->request->post('scope', '');
+			if (!is_string($scope)) throw new RuntimeException('Invalid scope.');
+			if (isset(self::CSRF_KEYS[$scope])) {
+				if (!$this->authorization->decide(new AuthorizationRequest(
+					$this->authorization->getDefaultAuthority(), Permission::for('system', 'admin')
+				))->isAllowed()) return $this->error(403, 'Access denied.');
+				$this->administration->assertCanAdminister();
+			} else {
+				$extension = $this->extension($scope);
+				if (!$extension || !$this->authorization->decide(new AuthorizationRequest(
+					$this->authorization->getDefaultAuthority(), Permission::for('feature', $extension->getFeature())
+				))->isAllowed()) return $this->error(403, 'Access denied.');
 			}
-			$this->administration->assertCanAdminister();
 		} catch (Throwable $error) {
 			return $this->error(403, 'Access denied.');
 		}
@@ -119,14 +130,19 @@ final class AuthorizationAudienceUserSearchDisplay implements IDisplay {
 	private function assertCsrf(): void {
 		$scope = $this->request->post('scope', '');
 		$provided = $this->request->post('csrf', '');
-		if (!is_string($scope) || !isset(self::CSRF_KEYS[$scope]) || !is_string($provided)
+		if (!is_string($scope) || (!isset(self::CSRF_KEYS[$scope]) && !$this->extension($scope)) || !is_string($provided)
 			|| !$this->session->started()) {
 			throw new RuntimeException('Unauthorized audience user request.');
 		}
-		$expected = $this->session->get(self::CSRF_KEYS[$scope]);
+		$expected = $this->session->get(self::CSRF_KEYS[$scope] ?? $this->extension($scope)->getCsrfKey());
 		if (!is_string($expected) || strlen($expected) !== 64 || !hash_equals($expected, $provided)) {
 			throw new RuntimeException('Unauthorized audience user request.');
 		}
+	}
+
+	private function extension(string $scope): ?\Base3\UiFoundation\Api\IAudienceUserSearchScope {
+		$value = $this->classes->getInstanceByInterfaceName(\Base3\UiFoundation\Api\IAudienceUserSearchScope::class, $scope);
+		return $value instanceof \Base3\UiFoundation\Api\IAudienceUserSearchScope ? $value : null;
 	}
 
 	private function search(): string {

@@ -16,13 +16,15 @@ $name = $editorPrefix . '[' . $rowIndex . ']';
 $esc = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 ?>
 <div class="base3-audience-row" data-audience-row data-kind="<?php echo $esc($kind); ?>">
-	<label class="base3-audience-field base3-audience-kind"><?php echo $esc($t('assignment_type', 'Type')); ?>
+	<label class="base3-audience-field base3-audience-kind"<?php echo $singleUser ? ' hidden' : ''; ?>><?php echo $esc($t('assignment_type', 'Type')); ?>
 		<select name="<?php echo $esc($name); ?>[kind]" data-audience-kind>
 			<option value="user"<?php echo $kind === 'user' ? ' selected' : ''; ?>><?php echo $esc($t('assignment_user', 'User')); ?></option>
 			<?php if ($allowRoles): ?><option value="role"<?php echo $kind === 'role' ? ' selected' : ''; ?>><?php echo $esc($t('assignment_role', 'Role')); ?></option><?php endif; ?>
 			<?php if ($allowGroups): ?><option value="group"<?php echo $kind === 'group' ? ' selected' : ''; ?>><?php echo $esc($t('assignment_group', 'Group')); ?></option><?php endif; ?>
+			<?php if (!$singleUser): ?>
 			<option value="criterion"<?php echo $kind === 'criterion' ? ' selected' : ''; ?>><?php echo $esc($t('assignment_criterion', 'Criterion')); ?></option>
 			<option value="expression"<?php echo $kind === 'expression' ? ' selected' : ''; ?>><?php echo $esc($t('assignment_expression', 'Advanced expression')); ?></option>
+			<?php endif; ?>
 		</select>
 	</label>
 	<label class="base3-audience-field base3-audience-target base3-audience-number-target" data-audience-number-wrap<?php echo $numberActive ? '' : ' hidden'; ?>>
@@ -88,5 +90,5 @@ $esc = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUB
 		</label>
 		<div class="base3-audience-schema" data-audience-schema aria-live="polite"></div>
 	</div>
-	<button class="btn btn-default" type="button" data-audience-remove aria-label="<?php echo $esc($t('remove_assignment', 'Remove assignment')); ?>"><?php echo $esc($t('remove_assignment', 'Remove assignment')); ?></button>
+	<button class="btn btn-default" type="button" data-audience-remove<?php echo $singleUser ? ' hidden' : ''; ?> aria-label="<?php echo $esc($t('remove_assignment', 'Remove assignment')); ?>"><?php echo $esc($t('remove_assignment', 'Remove assignment')); ?></button>
 </div>

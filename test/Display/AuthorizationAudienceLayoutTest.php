@@ -24,7 +24,7 @@ final class AuthorizationAudienceLayoutTest extends TestCase {
 	public function testInactiveFieldsRemainHiddenWithinGridLayout(): void {
 		$styles = file_get_contents(__DIR__ . '/../../tpl/Display/AuthorizationAudienceStyles.php');
 		self::assertIsString($styles);
-		self::assertStringContainsString('.base3-authorization-editor [hidden] {display:none !important;}', $styles);
+		self::assertStringContainsString('.base3-audience-editor [hidden] {display:none !important;}', $styles);
 		self::assertStringContainsString('display:grid;', $styles);
 		self::assertStringContainsString('grid-template-areas:', $styles);
 		self::assertStringContainsString('grid-area:config;', $styles);

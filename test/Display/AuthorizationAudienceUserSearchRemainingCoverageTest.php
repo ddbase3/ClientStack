@@ -17,6 +17,7 @@
 
 namespace Base3\ClientStack\Test\Display;
 
+use Base3\CoreFoundation\Api\IClassMap;
 use Base3\CoreFoundation\Api\IRequest;
 use Base3\CoreFoundation\Authorization\Api\IAuthorizationService;
 use Base3\CoreFoundation\Authorization\Dto\AuthorizationDecision;
@@ -51,7 +52,7 @@ final class AuthorizationAudienceUserSearchRemainingCoverageTest extends TestCas
 		$session = $this->createStub(ISession::class);
 		$session->method('started')->willReturn($started);
 		$session->method('get')->willReturn($token);
-		return new AuthorizationAudienceUserSearchDisplay($authorization, $admin, $users, $request, $session);
+		return new AuthorizationAudienceUserSearchDisplay($authorization, $admin, $users, $request, $session, $this->createStub(IClassMap::class));
 	}
 
 	private function requiredPost(string $action = 'search'): array {

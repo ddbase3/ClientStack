@@ -15,20 +15,21 @@ $view = new class {
   public array $_ = ['userSearchEndpoint' => '/api', 'userSearchScope' => 'groups',
     'modularSelectModuleUrl' => '/assets/modularselect/index.js', 'csrf' => 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     'roleOptions' => [['id' => 4, 'label' => 'Role four']]];
-  public function render() {
+  public function render(bool $singleUser = false) {
     $t = static fn(string $key, string $fallback) => $fallback;
-    $editorPrefix = 'rules[demo]';
-    $editorRows = [['kind' => 'user', 'value' => '12', 'config' => '{}']];
+    $editorPrefix = $singleUser ? 'test' : 'rules[demo]';
+    $editorRows = [['kind' => 'user', 'value' => $singleUser ? '' : '12', 'config' => '{}']];
     $availableGroups = ['development']; $criterionOptions = [];
-    $allowRoles = true; $allowGroups = true;
+    $allowRoles = !$singleUser; $allowGroups = !$singleUser;
     ob_start();
     require '${root}/tpl/Display/AuthorizationAudienceEditor.php';
     return ob_get_clean();
   }
 };
-echo '<form id="the-form">' . $view->render() . '</form>';
+echo '<form id="the-form">' . $view->render() . '</form><form id="single-user">' . $view->render(true) . '</form>';
 `;
 const rendered = execFileSync('php', ['-r', renderPhp], {encoding:'utf8'});
+const editorStyles = readFileSync(join(root, 'tpl/Display/AuthorizationAudienceStyles.php'), 'utf8');
 const editorScript = readFileSync(join(root, 'tpl/Display/AuthorizationAudienceScript.php'), 'utf8');
 const testScript = String.raw`<script>
 (async () => {
@@ -53,7 +54,9 @@ const testScript = String.raw`<script>
     const number = row.querySelector('[data-audience-number]');
     await until(() => !!row.querySelector('.mselect-root'), 'enhancement');
     check(number.type === 'hidden' && !number.disabled, 'canonical value field enabled and hidden');
-    check(!row.querySelector('[data-audience-user-wrap]').hidden, 'user picker visible');
+    const visible = (el) => !!el && getComputedStyle(el).display !== 'none';
+    const target = kind => row.querySelector('[data-audience-' + kind + '-wrap]');
+    check(visible(target('user')) && !visible(target('group')) && !visible(target('role')) && !visible(target('criterion')) && !visible(target('number')), 'only user target visible without outer host wrapper');
     await until(() => row.querySelector('.mselect-chip')?.textContent.includes('Resolved User'), 'initial selected ID resolved');
     check(number.value === '12', 'existing ID preserved');
     check(new FormData(form).get('rules[demo][0][value]') === '12', 'existing value submitted');
@@ -70,6 +73,11 @@ const testScript = String.raw`<script>
     kind.dispatchEvent(new Event('change', {bubbles:true}));
     check(number.disabled && row.querySelector('[data-audience-user-wrap]').hidden, 'switch to role disables user');
     check(new FormData(form).get('rules[demo][0][value]') === null, 'user ID not submitted as role');
+    check(visible(target('role')) && !visible(target('user')) && !visible(target('group')), 'only role target visible');
+    kind.value = 'group';
+    kind.dispatchEvent(new Event('change', {bubbles:true}));
+    check(visible(target('group')) && !visible(target('role')) && !visible(target('user')), 'only group target visible');
+    check(!row.querySelector('[data-audience-group]').disabled && row.querySelector('[data-audience-role]').disabled, 'only group target enabled');
     kind.value = 'user';
     kind.dispatchEvent(new Event('change', {bubbles:true}));
     check(number.value === '' && number.type === 'hidden', 'switch back to user requires new selection');
@@ -83,6 +91,18 @@ const testScript = String.raw`<script>
     check(form.querySelectorAll('[data-audience-list] > [data-audience-row]').length === 2, 'new row added');
     form.querySelectorAll('[data-audience-remove]')[1].click();
     check(form.querySelectorAll('[data-audience-list] > [data-audience-row]').length === 1, 'row removed and cleaned');
+    const single = document.getElementById('single-user');
+    await until(() => !!single.querySelector('.mselect-root'), 'single-user enhancement');
+    check(!visible(single.querySelector('.base3-audience-kind')) && !visible(single.querySelector('[data-audience-add]')) && !visible(single.querySelector('[data-audience-remove]')), 'single-user editor has only the user picker');
+    check(single.querySelector('[data-audience-kind]').options.length === 1, 'single-user mode cannot select another criterion');
+    const singleInput = single.querySelector('.mselect-input');
+    singleInput.focus();
+    singleInput.value = 'anna';
+    singleInput.dispatchEvent(new Event('input',{bubbles:true}));
+    await until(() => single.querySelector('.mselect-option')?.textContent.includes('Anna'), 'single-user async search');
+    single.querySelector('.mselect-option').click();
+    check(new FormData(single).get('test[0][value]') === '21', 'single-user selection submits canonical ID');
+    window.BASE3AudienceEditor.unbindAll(single);
     window.BASE3AudienceEditor.unbindAll(form);
     check(!form.querySelector('.mselect-root'), 'AJAX/tab unload destroys widgets');
     document.body.dataset.smoke = 'PASS';
@@ -93,7 +113,7 @@ const testScript = String.raw`<script>
   document.getElementById('results').textContent = results.join('\n');
 })();
 </script>`;
-const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/assets/modularselect/styles/modularselect.css"><style>.base3-authorization-editor [hidden]{display:none!important;}</style></head><body><main class="base3-authorization-editor">${rendered}</main>${editorScript}<pre id="results">PENDING</pre>${testScript}</body></html>`;
+const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/assets/modularselect/styles/modularselect.css">${editorStyles}</head><body><main>${rendered}</main>${editorScript}<pre id="results">PENDING</pre>${testScript}</body></html>`;
 const requests = [];
 const server = createServer(async (req, res) => {
   if (req.url === '/') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(html); return; }
