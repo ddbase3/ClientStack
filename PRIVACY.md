@@ -559,3 +559,9 @@ The shared audience editor renders native identities and policy configuration in
 The standalone audience editor and its single-user presentation continue to use the same scoped, on-demand user lookup and canonical form fields. The schemaform presentation and audience visibility changes do not introduce new storage or network endpoints.
 
 The shared SchemaForm checkbox list processes existing enumerated configuration values only in the current form. It sends them through the consumer's existing form action and introduces no browser storage, new endpoint, tracking or additional recipient.
+
+The relocated AudienceEditor reads native role/group labels through the existing
+IUsermanager, and uses the existing criterion discovery and form rows. No native
+membership is altered and no new data is stored or transferred. Host-authorized
+displays continue to protect the role catalog, user search, audience values and
+write operations. Retention and deletion remain with the host settings backend.

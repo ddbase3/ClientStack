@@ -37,6 +37,11 @@ use Base3\ClientStack\Service\DefaultAssetService;
 use Base3\ClientStack\Display\ModularChatbotDisplay;
 use Base3\UiFoundation\Api\IChatbotDisplay;
 use Base3\UiFoundation\Api\IRichTextEditorDisplay;
+use Base3\UiFoundation\Api\IAudienceEditor;
+use Base3\ClientStack\Service\AudienceEditor;
+use Base3\CoreFoundation\Api\IClassMap;
+use Base3\CoreFoundation\Usermanager\Api\IUsermanager;
+use Base3\Core\Usermanager\UserCriterionEvaluator;
 
 class ClientStackPlugin implements IPlugin, ICheck {
 
@@ -53,6 +58,12 @@ class ClientStackPlugin implements IPlugin, ICheck {
 	public function init() {
 		$this->container
 			->set(self::getName(), $this, IContainer::SHARED)
+			->set(IAudienceEditor::class, fn($c) => new AudienceEditor(
+				$c->get(IClassMap::class),
+				$c->get(UserCriterionEvaluator::class),
+				$c->get(IUsermanager::class),
+				$c->has(IAudienceEditor::ROLE_CRITERION_PARAMETER) ? $c->get(IAudienceEditor::ROLE_CRITERION_PARAMETER) : null
+			), IContainer::SHARED | IContainer::NOOVERWRITE)
 			->set(\Base3\UiFoundation\Api\IAudienceEditorView::class, fn($c) => new \Base3\ClientStack\Display\AudienceEditorView(
 				$c->get(IMvcView::class), $c->get(IAssetResolver::class), $c->get(\Base3\CoreFoundation\LinkTarget\Api\ILinkTargetService::class)
 			), IContainer::SHARED | IContainer::NOOVERWRITE)

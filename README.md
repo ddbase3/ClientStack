@@ -562,3 +562,19 @@ The shared audience user option endpoint requires ClassMap constructor injection
 The standalone audience editor uses the same visibility rules as the feature/group editors; its single-user mode exposes only the existing user selector. The shared schemaform editor presents labels and schema-provided descriptions with associated controls and uses `assets/schemaform/styles/schemaform.css` for form layout. Domain schema validation and policy semantics remain unchanged.
 
 The shared SchemaForm recognizes unique arrays of enumerated values as checkbox lists with individually selectable, labelled options. It preserves typed selected values, uses schema-supplied labels and descriptions and leaves final validation to the owning server-side schema.
+
+## Shared audience row service
+
+Base3\ClientStack\Service\AudienceEditor is the single
+IAudienceEditor implementation used by groups, features and mailing audiences.
+ClientStackPlugin registers the service lazily with NOOVERWRITE. Native roles are
+enumerated through IUsermanager; the host selects its role criterion via
+IAudienceEditor::ROLE_CRITERION_PARAMETER. XRM provides xrmrolecriterion;
+ILIAS provides base3iliasrolecriterion. Without a role criterion, role rows
+are unavailable. Existing ILIAS global role suggestions remain available, and
+local roles can still be entered using their native IDs. XRM native group choices
+are obtained via the criterion's x-base3-options: native-groups schema annotation;
+the enumeration is attached only to a UI schema copy. Runtime validation is never
+restricted by a stale list of UI suggestions. All parsing delegates to the existing
+UserCriterionEvaluator. The editor does not own storage, grant permissions or require
+Base3Backend.

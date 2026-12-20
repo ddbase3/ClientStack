@@ -61,6 +61,29 @@ class ClientStackPluginTest extends TestCase {
 		$this->assertSame($service1, $service2);
 	}
 
+	public function testSharedAudienceEditorUsesTheHostRoleCriterion(): void {
+		$container = new \Base3\Core\ServiceLocator();
+		$map = $this->createStub(\Base3\CoreFoundation\Api\IClassMap::class);
+		$map->method('getInstanceByInterfaceName')->willReturn(new \Base3\Core\Usermanager\Criterion\Base3UserIdCriterion());
+		$container->set(\Base3\CoreFoundation\Api\IClassMap::class, $map, IContainer::SHARED);
+		$container->set(\Base3\Core\Usermanager\UserCriterionEvaluator::class, new \Base3\Core\Usermanager\UserCriterionEvaluator($map), IContainer::SHARED);
+		$users = $this->createStub(\Base3\CoreFoundation\Usermanager\Api\IUsermanager::class);
+		$users->method('getAllRoles')->willReturn([
+			\Base3\CoreFoundation\Usermanager\Role::fromArray(['id' => '42', 'name' => 'editor', 'label' => 'Editor'])
+		]);
+		$container->set(\Base3\CoreFoundation\Usermanager\Api\IUsermanager::class, $users, IContainer::SHARED);
+		(new ClientStackPlugin($container))->init();
+		$container->set(\Base3\UiFoundation\Api\IAudienceEditor::ROLE_CRITERION_PARAMETER, 'base3iliasrolecriterion', IContainer::PARAMETER);
+
+		$editor = $container->get(\Base3\UiFoundation\Api\IAudienceEditor::class);
+		self::assertInstanceOf(\Base3\ClientStack\Service\AudienceEditor::class, $editor);
+		self::assertSame([['id' => 42, 'label' => 'Editor']], $editor->getRoleOptions());
+		self::assertSame('role', $editor->describe([
+			'criterion' => 'base3iliasrolecriterion',
+			'config' => ['role_ids' => [42]]
+		])[0]['kind']);
+	}
+
 	public function testInitKeepsExistingChatbotDisplayBinding(): void {
 		$container = new ContainerStub();
 		$customDisplay = $this->createStub(IChatbotDisplay::class);
