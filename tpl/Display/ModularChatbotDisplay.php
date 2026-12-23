@@ -33,10 +33,12 @@
 		'conversation' => [
 			'enabled' => !empty($this->_['conversationEnabled']),
 			'multiple' => !empty($this->_['chatHistoryEnabled']),
+			'sessionWorkspace' => !empty($this->_['workspaceSessionOnly']),
 			'panelMode' => $this->_['chatHistoryPanelMode'],
 			'automaticTitles' => !empty($this->_['automaticChatTitles']),
 			'firstMessageMode' => $this->_['firstMessageMode'],
 			'urls' => [
+				'workspace' => $this->_['conversationWorkspaceUrl'],
 				'state' => $this->_['conversationStateUrl'],
 				'create' => $this->_['conversationCreateUrl'],
 				'materialize' => $this->_['conversationMaterializeUrl'],

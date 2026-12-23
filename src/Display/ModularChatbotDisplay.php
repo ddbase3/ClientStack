@@ -24,6 +24,19 @@ use Base3\UiFoundation\Api\IChatbotDisplay;
 final class ModularChatbotDisplay implements IChatbotDisplay {
 
 	private const DEFAULT_STRINGS = [
+		'workspaceFiles' => '',
+		'workspaceDownload' => '',
+		'workspaceUpload' => '',
+		'workspaceInstallZip' => '',
+		'workspaceInstall' => '',
+		'workspaceConfirmInstall' => '',
+		'workspaceInstalled' => '',
+		'workspaceUploaded' => '',
+		'workspaceEmpty' => '',
+		'workspaceRefresh' => '',
+		'workspaceMore' => '',
+		'workspaceFailed' => '',
+
 		'regionLabel' => 'Chatbot',
 		'conversationNavigation' => 'Chat conversations',
 		'conversationsHeading' => 'Chats',
@@ -153,6 +166,8 @@ final class ModularChatbotDisplay implements IChatbotDisplay {
 			'first_message_mode' => 'none',
 			'ai_notice_text' => '',
 			'ai_notice_position' => 'above_composer',
+			'conversation_workspace_url' => '',
+			'workspace_session_only' => false,
 			'conversation_state_url' => '',
 			'conversation_create_url' => '',
 			'conversation_materialize_url' => '',
@@ -228,6 +243,8 @@ final class ModularChatbotDisplay implements IChatbotDisplay {
 			'logo' => $this->resolveOptionalAsset((string)($initialAssistantBranding['logo'] ?? '')),
 			'title' => trim((string)($initialAssistantBranding['title'] ?? ''))
 		]);
+		$this->view->assign('workspaceSessionOnly', (bool)$config['workspace_session_only']);
+		$this->view->assign('conversationWorkspaceUrl', $this->normalizeClientUrl((string)$config['conversation_workspace_url']));
 		$this->view->assign('conversationStateUrl', $this->normalizeClientUrl((string)$config['conversation_state_url']));
 		$this->view->assign('conversationCreateUrl', $this->normalizeClientUrl((string)$config['conversation_create_url']));
 		$this->view->assign('conversationMaterializeUrl', $this->normalizeClientUrl((string)$config['conversation_materialize_url']));

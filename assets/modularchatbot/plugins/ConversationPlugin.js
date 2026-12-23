@@ -10,6 +10,83 @@ function getStateConversation(state, conversationId) {
 	return state.conversations.find((conversation) => conversation.id === conversationId) || null;
 }
 
+// The artifact list is authoritative for the file name, revision and size.
+function artifactDownloadUrl(endpoint, conversationId, artifact) {
+	const href = new URL(endpoint);
+	href.searchParams.set('workspace_action', 'download');
+	href.searchParams.set('conversation_id', conversationId);
+	href.searchParams.set('artifact_id', artifact.id);
+	href.searchParams.set('etag', artifact.etag);
+	return href;
+}
+
+export function workspaceArtifactReference(endpoint, conversationId, href) {
+	try {
+		const actual = new URL(href, window.location.href);
+		const id = actual.searchParams.get('artifact_id');
+		const etag = actual.searchParams.get('etag');
+		if (!conversationId || !id || !etag || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)
+			|| !/^"[^"\r\n]+"$/.test(etag) || actual.hash || actual.username || actual.password) return null;
+		const expected = artifactDownloadUrl(endpoint, conversationId, { id, etag });
+		actual.searchParams.sort();
+		expected.searchParams.sort();
+		return actual.href === expected.href ? { id, etag } : null;
+	} catch {
+		return null;
+	}
+}
+
+// Presentation convention, not a validation or authorization decision.
+// The provider still validates every package at installation.
+export function isWorkspaceSkillPackage(filename) {
+	return typeof filename === 'string' && /(?:^|-)skill\.zip$/i.test(filename);
+}
+
+function artifactCard(endpoint, conversationId, artifact, strings, install) {
+	const card = document.createElement('span');
+	card.className = 'base3-chatbot-artifact';
+	const link = document.createElement('a');
+	link.className = 'base3-chatbot-artifact-download';
+	link.href = artifactDownloadUrl(endpoint, conversationId, artifact).href;
+	link.target = '_blank';
+	link.rel = 'noopener noreferrer';
+	link.download = artifact.filename;
+	const icon = document.createElement('span');
+	icon.className = 'base3-chatbot-artifact-icon';
+	icon.setAttribute('aria-hidden', 'true');
+	const info = document.createElement('span');
+	info.className = 'base3-chatbot-artifact-info';
+	const name = document.createElement('span');
+	name.className = 'base3-chatbot-artifact-name';
+	name.textContent = artifact.filename;
+	const size = document.createElement('span');
+	size.className = 'base3-chatbot-artifact-size';
+	if (Number.isSafeInteger(artifact.size_bytes) && artifact.size_bytes >= 0) {
+		size.textContent = new Intl.NumberFormat(undefined, { style: 'unit', unit: 'byte', unitDisplay: 'short' }).format(artifact.size_bytes);
+	}
+	const label = document.createElement('span');
+	label.className = 'base3-chatbot-artifact-label';
+	label.textContent = strings.workspaceDownload;
+	info.append(name, size);
+	link.append(icon, info, label);
+	card.append(link);
+	if (isWorkspaceSkillPackage(artifact.filename)) {
+		const action = document.createElement('button');
+		action.type = 'button';
+		action.className = 'base3-chatbot-artifact-install';
+		action.textContent = strings.workspaceInstall;
+		action.setAttribute('aria-label', strings.workspaceInstall + ': ' + artifact.filename);
+		const status = document.createElement('span');
+		status.className = 'base3-chatbot-artifact-status';
+		status.setAttribute('role', 'status');
+		action.addEventListener('click', event => {
+			if (event.isTrusted) install(artifact, action, status);
+		});
+		card.append(action, status);
+	}
+	return card;
+}
+
 export const ConversationPlugin = {
 	name: 'conversation',
 
@@ -27,6 +104,7 @@ export const ConversationPlugin = {
 
 	async prepareRequest(context, payload) {
 		const state = this.states?.get(context.chatbot);
+		if (state?.busy) throw new Error(state.options.strings.busy);
 		if (!state?.available || context.getConversationId()) {
 			return payload;
 		}
@@ -277,6 +355,7 @@ export const ConversationPlugin = {
 		}
 
 		applyState(initialState, { hydrate: true });
+		if (options.urls?.workspace) this.installWorkspace(context, state, setBusy);
 
 		state.unsubscribe.push(
 			context.events.on('chatbot:sending-changed', ({ sending }) => {
@@ -315,6 +394,217 @@ export const ConversationPlugin = {
 				}
 			})
 		);
+	},
+
+	installWorkspace(context, state, setBusy) {
+		const strings = state.options.strings;
+		const url = new URL(state.options.urls.workspace, window.location.href);
+		if (url.origin !== window.location.origin) throw new Error(strings.workspaceFailed);
+		const section = document.createElement('details');
+		section.className = 'base3-chatbot-workspace';
+		const summary = document.createElement('summary');
+		summary.textContent = strings.workspaceFiles;
+		const list = document.createElement('ul');
+		const status = document.createElement('div');
+		status.setAttribute('role', 'status');
+		const input = document.createElement('input');
+		input.type = 'file';
+		input.multiple = true;
+		input.hidden = true;
+		const zip = document.createElement('input');
+		zip.type = 'file';
+		zip.accept = '.zip,application/zip';
+		zip.hidden = true;
+		const button = (label, action) => {
+			const element = document.createElement('button');
+			element.type = 'button';
+			element.textContent = label;
+			element.addEventListener('click', action, { signal: context.signal });
+			return element;
+		};
+		let catalog = '';
+		let nextCursor = null;
+		let generation = 0;
+		const call = async (id, action, values = {}, file = null) => {
+			const body = new FormData();
+			body.append('conversation_id', id);
+			body.append('workspace_action', action);
+			Object.entries(values).forEach(([key, value]) => body.append(key, value));
+			if (file) body.append('file', file, file.name);
+			const response = await fetch(url, {
+				method: 'POST', credentials: 'same-origin', headers: { 'X-BASE3-Workspace': '1' },
+				body, signal: context.signal
+			});
+			const result = await response.json();
+			if (!response.ok || result.ok !== true) throw new Error(strings.workspaceFailed);
+			return result.data;
+		};
+		const operation = async (action, create = true, feedback = status) => {
+			if (!state.available || state.busy || context.isSending()) {
+				feedback.textContent = strings.busy;
+				context.chatbot.announce(strings.busy);
+				return;
+			}
+			setBusy(true);
+			feedback.textContent = '';
+			try {
+				if (!context.getConversationId() && create) {
+					if (!state.draftId) throw new Error(strings.conversationUnavailable);
+					state.applyState(await state.api.materialize(state.draftId, getReference(context)), { hydrate: true });
+				}
+				const id = context.getConversationId();
+				if (id) await action(id);
+			} catch (error) {
+				if (error?.name !== 'AbortError') {
+					feedback.textContent = strings.workspaceFailed;
+					context.chatbot.announce(strings.workspaceFailed);
+				}
+			} finally {
+				setBusy(false);
+			}
+		};
+		// Only links in rendered assistant messages that match the configured host,
+		// chatbot, active conversation and immutable artifact revision are enhanced.
+		const pendingLinks = (id) => Array.from(context.chatbot.elements.messages.querySelectorAll(
+			'.base3-chatbot-message-assistant .base3-chatbot-message-content a[href]'
+		)).filter(link => !link.closest('.base3-chatbot-artifact')).map(link => ({
+			link, reference: workspaceArtifactReference(url, id, link.getAttribute('href'))
+		})).filter(item => item.reference !== null);
+
+		const installArtifact = async (id, artifact, control, feedback) => {
+			if (context.getConversationId() !== id || !control.isConnected || !window.confirm(strings.workspaceConfirmInstall)) return;
+			control.disabled = true;
+			try {
+				await operation(async (activeId) => {
+					if (activeId !== id) return;
+					await call(activeId, 'install_artifact', { artifact_id: artifact.id, sha256: artifact.sha256, catalog_etag: catalog });
+					feedback.textContent = strings.workspaceInstalled;
+					context.chatbot.announce(strings.workspaceInstalled);
+					// Installation is already committed; a later refresh failure must
+					// not report it as failed or cause the mutation to be repeated.
+					try {
+						await render(activeId);
+					} catch (error) {
+						context.events.emit('chatbot:error', error);
+					}
+					status.textContent = strings.workspaceInstalled;
+				}, false, feedback);
+			} finally {
+				control.disabled = false;
+			}
+		};
+		const render = async (id, append = false) => {
+			const current = ++generation;
+			let pending = pendingLinks(id);
+			let cursor = append ? nextCursor : null;
+			const createCard = artifact => artifactCard(url, id, artifact, strings,
+				(item, control, feedback) => installArtifact(id, item, control, feedback));
+			const visited = new Set();
+			do {
+				if (cursor && visited.has(cursor)) throw new Error(strings.workspaceFailed);
+				if (cursor) visited.add(cursor);
+				const data = await call(id, 'list', cursor ? { cursor } : {});
+				if (current !== generation || context.getConversationId() !== id) return;
+				catalog = data.catalog_etag;
+				if (!append && cursor === null) list.replaceChildren();
+				for (const artifact of data.items) {
+					const row = document.createElement('li');
+					row.appendChild(createCard(artifact));
+					list.appendChild(row);
+					pending = pending.filter(({ link, reference }) => {
+						if (reference.id !== artifact.id || reference.etag !== artifact.etag) return true;
+						if (link.isConnected) link.replaceWith(createCard(artifact));
+						return false;
+					});
+				}
+				cursor = data.next_cursor;
+				nextCursor = cursor;
+				more.hidden = !cursor;
+				// Historical download links may refer to a page beyond the first.
+				// Continue the same listing only as far as needed to resolve them.
+			} while (cursor && pending.length);
+			if (!list.children.length) status.textContent = strings.workspaceEmpty;
+		};
+		const refreshDownloads = () => {
+			const id = context.getConversationId();
+			if (id && !state.busy && !context.isSending() && (section.open || pendingLinks(id).length)) {
+				operation(activeId => render(activeId), false);
+			}
+		};
+		const upload = (files) => {
+			if (!files.length) return;
+			section.open = true;
+			operation(async (id) => {
+				for (const file of files) {
+					await call(id, 'upload', {}, file);
+					status.textContent = strings.workspaceUploaded + ' ' + file.name;
+				}
+			});
+		};
+		input.addEventListener('change', () => {
+			upload(Array.from(input.files || []));
+			input.value = '';
+		}, { signal: context.signal });
+		zip.addEventListener('change', () => {
+			const file = zip.files?.[0];
+			zip.value = '';
+			if (!file || !window.confirm(strings.workspaceConfirmInstall)) return;
+			operation(async (id) => {
+				const current = await call(id, 'list');
+				await call(id, 'install', { catalog_etag: current.catalog_etag }, file);
+				context.chatbot.announce(strings.workspaceInstalled);
+				try {
+					await render(id);
+				} catch (error) {
+					context.events.emit('chatbot:error', error);
+				}
+				status.textContent = strings.workspaceInstalled;
+			});
+		}, { signal: context.signal });
+		const more = button(strings.workspaceMore, () => operation(id => render(id, true), false));
+		more.hidden = true;
+		section.append(summary,
+			button(strings.workspaceUpload, () => input.click()), input,
+			button(strings.workspaceInstallZip, () => zip.click()), zip,
+			button(strings.workspaceRefresh, () => operation(id => render(id))),
+			list, more, status);
+		if (state.options.sessionWorkspace) {
+			section.appendChild(button(strings.newConversation, () => {
+				operation(async () => {
+					state.applyState(await state.api.create(getReference(context)), { hydrate: true });
+				}, false);
+			}));
+		}
+		section.addEventListener('toggle', () => {
+			if (section.open) refreshDownloads();
+		}, { signal: context.signal });
+		context.ui.addElement('composer-start', context.chatbot.instanceId + '-workspace', section, 30);
+		const composer = context.chatbot.elements.composer;
+		composer.addEventListener('dragover', (event) => {
+			if (Array.from(event.dataTransfer?.types || []).includes('Files')) event.preventDefault();
+		}, { signal: context.signal });
+		composer.addEventListener('drop', (event) => {
+			const files = Array.from(event.dataTransfer?.files || []);
+			if (!files.length) return;
+			event.preventDefault();
+			upload(files);
+		}, { signal: context.signal });
+		state.unsubscribe.push(context.events.on('conversation:state-applied', ({ hydrated }) => {
+			if (hydrated) {
+				generation++;
+				list.replaceChildren();
+				status.textContent = '';
+				catalog = '';
+				nextCursor = null;
+				more.hidden = true;
+			}
+			// Hydration is inside runOperation; wait until it releases the busy guard.
+			if (hydrated) queueMicrotask(refreshDownloads);
+		}), context.events.on('message:completed', ({ interaction, error }) => {
+			if (!interaction && !error) refreshDownloads();
+		}));
+		// Initial hydration happened before the workspace UI was installed.
+		refreshDownloads();
 	},
 
 	destroy(context) {

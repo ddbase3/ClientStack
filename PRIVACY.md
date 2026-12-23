@@ -567,3 +567,21 @@ IUsermanager, and uses the existing criterion discovery and form rows. No native
 membership is altered and no new data is stored or transferred. Host-authorized
 displays continue to protect the role catalog, user search, audience values and
 write operations. Retention and deletion remain with the host settings backend.
+
+## ModularChatbot workspace transfers
+
+The optional panel sends files selected by the user to the configured same-origin
+host endpoint and displays scoped artifact names/links and operation status. No
+remote provider secrets, persistent browser storage or direct provider URLs are
+introduced. The existing browser conversation lifecycle clears the list when
+switching chats. A user must explicitly confirm skill installation. Host and
+remote processing/retention are documented by Chatbot and MissionBay.
+
+Published artifact cards in assistant messages reuse the authorized workspace
+listing and current conversation identity. They show the provider-supplied file
+name and size for a matching immutable revision. The frontend does not fetch
+archive contents to classify cards, persist additional state, expose credentials
+or contact a new recipient. Skill package naming is a presentation convention;
+the existing confirmed installation operation retains its catalog revision,
+permission and provider archive validation checks. Listing and installation
+failures do not add a new data store or extend provider retention.

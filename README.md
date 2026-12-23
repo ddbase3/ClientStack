@@ -580,3 +580,43 @@ the enumeration is attached only to a UI schema copy. Runtime validation is neve
 restricted by a stale list of UI suggestions. All parsing delegates to the existing
 UserCriterionEvaluator. The editor does not own storage, grant permissions or require
 Base3Backend.
+
+## ModularChatbot workspace panel
+
+When the host supplies an authorized workspace endpoint, the existing
+ConversationPlugin renders a keyboard-accessible file picker, drop target,
+artifact links and explicit ZIP/skill installation controls. The session-only
+variant uses the same conversation API without a history list. The frontend
+never calls AgentSandbox or receives its API key. Keep the dev and asset copies
+identical.
+
+
+### Download cards and user-installed skill packages
+
+The workspace panel and assistant messages share the same artifact card. A
+completed or reloaded assistant message is enhanced only when its link points
+to the configured same-origin workspace download URL, the current chatbot and
+conversation, and the exact artifact ID and ETag returned by the authorized
+artifact list. The file name and size come from that list, never from assistant
+link text. External links and stale or missing artifact links are not enhanced.
+Listing uses the existing cursor contract, including publications beyond the
+first page. No artifact contents are fetched just to display a card.
+
+Name generated skill archives `<skill-name>-skill.zip` (or `skill.zip`) to
+identify them as skill packages in the UI. Other ZIP files are ordinary
+downloads. This filename convention identifies an offered package, not a
+successful validation or an authorization decision. The existing provider
+validates archive layout, manifest, limits and revisions when the user confirms
+installation. The existing upload control accepts skill ZIPs irrespective of
+this naming convention. Neither the assistant nor downloaded package code can
+invoke installation through an agent tool.
+
+To test against a configured workspace, publish a PDF, an ordinary ZIP and a
+valid skill ZIP, including their download links in an assistant answer. Verify
+that the three cards share the same layout, only the skill package offers
+installation, cancellation has no effect, and a confirmed installation uses the
+existing personal catalog. Reload the chat; then switch conversations and verify
+that a link belonging to another conversation does not acquire an installation
+control. Repeat with a revoked workspace permission and an invalid skill ZIP:
+the server must deny the operation. In a new authorized conversation, use the
+installed skill and verify the actual execution in the workspace.

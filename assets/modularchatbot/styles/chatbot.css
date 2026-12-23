@@ -1343,3 +1343,108 @@
 	line-height: 1.35;
 	text-align: center;
 }
+
+
+/* The same file presentation in assistant messages and the workspace panel. */
+.base3-chatbot-artifact {
+	display: inline-flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	max-width: 100%;
+	min-width: 0;
+	box-sizing: border-box;
+	margin: 0.2rem 0;
+	padding: 0.5rem;
+	border: 1px solid var(--base3-chatbot-border);
+	border-radius: 0.65rem;
+	background: var(--base3-chatbot-surface);
+	color: inherit;
+	font: inherit;
+	vertical-align: middle;
+}
+
+.base3-chatbot-artifact-download {
+	display: inline-flex;
+	align-items: center;
+	flex: 1 1 12rem;
+	gap: 0.65rem;
+	min-width: 0;
+	padding: 0.25rem 0.4rem;
+	border-radius: 0.35rem;
+	color: inherit;
+	text-decoration: none;
+}
+
+.base3-chatbot-artifact-icon {
+	display: block;
+	flex: 0 0 1.2rem;
+	height: 1.55rem;
+	box-sizing: border-box;
+	border: 2px solid currentColor;
+	border-radius: 0.18rem 0.45rem 0.18rem 0.18rem;
+	background: var(--base3-chatbot-assistant);
+}
+
+.base3-chatbot-artifact-info {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.base3-chatbot-artifact-name {
+	font-weight: 600;
+}
+
+.base3-chatbot-artifact-size {
+	font-size: 0.8em;
+	color: var(--base3-chatbot-muted);
+}
+
+.base3-chatbot-artifact-label {
+	flex-shrink: 0;
+	font-size: 0.9em;
+	text-decoration: underline;
+	text-underline-offset: 0.15em;
+}
+
+.base3-chatbot-artifact-install {
+	max-width: 100%;
+	padding: 0.5rem 0.75rem;
+	border: 1px solid currentColor;
+	border-radius: 0.35rem;
+	background: var(--base3-chatbot-assistant);
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+	overflow-wrap: anywhere;
+}
+
+.base3-chatbot-artifact-install:disabled {
+	cursor: wait;
+	opacity: 0.6;
+}
+
+.base3-chatbot-artifact-download:hover,
+.base3-chatbot-artifact-install:hover:not(:disabled) {
+	background: var(--base3-chatbot-user);
+}
+
+.base3-chatbot-artifact-download:focus-visible,
+.base3-chatbot-artifact-install:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
+}
+
+.base3-chatbot-artifact-status:not(:empty) {
+	flex-basis: 100%;
+	font-size: 0.9em;
+}
+
+.base3-chatbot-workspace > ul {
+	list-style: none;
+	margin: 0.4rem 0;
+	padding: 0;
+}
