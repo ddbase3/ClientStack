@@ -33,6 +33,7 @@ use Base3\CoreFoundation\Session\Api\ISession;
 use Base3\CoreFoundation\Translation\Api\ITranslation;
 use Base3\ClientStack\Display\DiagnosticScopeDisplay;
 use PHPUnit\Framework\TestCase;
+use Base3\CoreFoundation\Api\IAssetResolver;
 
 final class DiagnosticScopeDisplayTest extends TestCase {
 
@@ -75,6 +76,11 @@ final class DiagnosticScopeDisplayTest extends TestCase {
 		self::assertStringContainsString('data-diagnostic-copy-status', $html);
 		self::assertStringContainsString('JSON.stringify(checkReport(card), null, 2)', $html);
 		self::assertStringContainsString('cards.map(checkReport)', $html);
+		self::assertStringContainsString('labels.copied, "check-lg"', $html);
+		self::assertSame(2, substr_count($html, 'button.replaceChildren();'));
+		self::assertStringNotContainsString('labels.copy_warnings', $html);
+		self::assertStringNotContainsString('labels.copy_errors', $html);
+		self::assertStringContainsString('!["failed", "error", "warning"].includes(status)', $html);
 		self::assertStringContainsString('if(initialScope) runArea(initialScope);', $html);
 		self::assertStringContainsString('selectedArea.endpoint', $html);
 		self::assertStringContainsString('areaRow.appendChild(results);', $html);
@@ -122,7 +128,7 @@ final class DiagnosticScopeDisplayTest extends TestCase {
 		$runner->method('getScopes')->willReturn([new PrivacyDiagnosticScope()]);
 		$runner->expects($this->once())->method('run')
 			->with(PrivacyDiagnosticScope::getName(), DiagnosticScopeTestCheck::getName())
-			->willReturn(new DiagnosticCheckResult(DiagnosticCheckResult::FAILED, 'failed', ['count' => 2], 'remediation', ['overdue' => 2]));
+			->willReturn(new DiagnosticCheckResult(DiagnosticCheckResult::FAILED, 'failed', ['count' => 2], 'remediation', ['overdue' => 2], ['failures' => ['a', 'b', 'c', 'd'], 'warnings' => ['e']]));
 		$request = $this->createStub(IRequest::class);
 		$request->method('get')->willReturn(PrivacyDiagnosticScope::getName());
 		$request->method('server')->willReturn('POST');
@@ -135,6 +141,7 @@ final class DiagnosticScopeDisplayTest extends TestCase {
 		$this->assertSame(DiagnosticCheckResult::FAILED, $result['status']);
 		$this->assertSame('failed', $result['message']);
 		$this->assertSame([['label' => 'overdue', 'value' => 2]], $result['details']);
+		$this->assertSame(['failures' => ['a', 'b', 'c', 'd'], 'warnings' => ['e']], $result['findings']);
 	}
 
 	public function testWrongCsrfDoesNotExecuteAnyCheck(): void {
@@ -176,7 +183,7 @@ final class DiagnosticScopeDisplayTest extends TestCase {
 		$translation->method('translate')->willReturnCallback(static fn(string $set, string $section, string $key, string $fallback = '', array $replacements = []) => $fallback === '' ? $key : strtr($fallback, array_combine(array_map(static fn(string $k): string => '{' . $k . '}', array_keys($replacements)), array_map('strval', array_values($replacements)))));
 		$links = $this->createStub(ILinkTargetService::class);
 		$links->method('getLink')->willReturn('/ajax/diagnostics');
-		return new DiagnosticScopeDisplay($runner, $authorization, $translation, $request, $session, $view ?? new DiagnosticScopeTestMvcView(), $links);
+		return new DiagnosticScopeDisplay($runner, $authorization, $translation, $request, $session, $view ?? new DiagnosticScopeTestMvcView(), $links, $this->createStub(IAssetResolver::class));
 	}
 
 }

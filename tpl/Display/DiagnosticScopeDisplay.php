@@ -6,6 +6,7 @@
 	$esc = static fn(mixed $value): string => htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 	$json = static fn(mixed $value): string => json_encode($value, JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE);
 ?>
+<link rel="stylesheet" href="<?php echo $esc($this->_['gridCss']); ?>">
 <section id="<?php echo $esc($id); ?>" class="base3-diagnostic-suite" aria-label="<?php echo $esc($labels['areas_title']); ?>">
 	<div class="base3-diagnostic-header">
 		<h2><?php echo $esc($labels['areas_title']); ?></h2>
@@ -39,7 +40,7 @@
 							<span class="base3-diagnostic-stat is-<?php echo $esc($status); ?>" data-diagnostic-summary-entry="<?php echo $esc($status); ?>" hidden><?php echo $esc($labels[$status]); ?> <strong data-diagnostic-summary="<?php echo $esc($status); ?>">0</strong></span>
 						<?php endforeach; ?>
 					</div>
-					<div class="base3-diagnostic-tools">
+					<div class="base3-diagnostic-tools mg-zone">
 						<label class="base3-diagnostic-sr-only" for="<?php echo $esc($id); ?>-search"><?php echo $esc($labels['search']); ?></label>
 						<input id="<?php echo $esc($id); ?>-search" type="search" data-diagnostic-search placeholder="<?php echo $esc($labels['search_placeholder']); ?>" autocomplete="off">
 						<label class="base3-diagnostic-sr-only" for="<?php echo $esc($id); ?>-filter"><?php echo $esc($labels['filter_label']); ?></label>
@@ -48,7 +49,7 @@
 								<option value="<?php echo $esc($status); ?>"><?php echo $esc($labels[$status]); ?></option>
 							<?php endforeach; ?>
 						</select>
-						<button type="button" class="btn btn-default" data-diagnostic-export disabled><?php echo $esc($labels['export_json']); ?></button>
+						<button type="button" class="mg-button mg-icon-button" aria-live="polite" data-diagnostic-export disabled><?php echo $esc($labels['export_json']); ?></button>
 					</div>
 				</div>
 				<div class="base3-diagnostic-progress-line" data-diagnostic-progress-line hidden>
@@ -73,7 +74,7 @@
 				<div class="base3-diagnostic-measures" data-diagnostic-measures hidden></div>
 				<div class="base3-diagnostic-check-extra" data-diagnostic-extra hidden>
 					<p class="base3-diagnostic-check-message" data-diagnostic-message></p>
-					<button type="button" class="btn btn-default" data-diagnostic-copy hidden><?php echo $esc($labels['copy_errors']); ?></button>
+					<div class="mg-zone"><button type="button" class="mg-button mg-icon-button" aria-live="polite" data-diagnostic-copy hidden><?php echo $esc($labels['export_json']); ?></button></div>
 					<p role="status" data-diagnostic-copy-status></p>
 					<p class="base3-diagnostic-check-description" data-diagnostic-description></p>
 					<div class="base3-diagnostic-remediation" data-diagnostic-remediation hidden>
@@ -157,7 +158,7 @@
 @media(prefers-reduced-motion:reduce) { #<?php echo $id; ?> * { transition: none !important; } }
 </style>
 <script>
-(() => {
+(async () => {
 	"use strict";
 	const root = document.getElementById(<?php echo $json($id); ?>);
 	if(!root) return;
@@ -167,9 +168,12 @@
 	const labels = <?php echo $json($labels); ?>;
 	const results = root.querySelector("[data-diagnostic-results]");
 	if(!results) return;
+	const {appendMenuActionContent} = await import(<?php echo $json($this->_['gridIcons']); ?>);
+	if(!root.isConnected) return;
 	const list = root.querySelector("[data-diagnostic-list]");
 	const template = root.querySelector("[data-diagnostic-check-template]");
 	const exportButton = root.querySelector("[data-diagnostic-export]");
+	resetCopy(exportButton);
 	const search = root.querySelector("[data-diagnostic-search]");
 	const filterSelect = root.querySelector("[data-diagnostic-filter]");
 	const progressLine = root.querySelector("[data-diagnostic-progress-line]");
@@ -222,10 +226,12 @@
 		const allowed = ["passed", "failed", "warning", "error", "not_applicable"];
 		const status = result && allowed.includes(result.status) ? result.status : "error";
 		card.dataset.status = status;
+		card.dataset.diagnosticFindings = JSON.stringify(result && result.findings ? result.findings : {});
 		card.querySelector("[data-diagnostic-badge]").textContent = labels[status] || labels.unknown;
 		card.querySelector("[data-diagnostic-message]").textContent =
 			result && typeof result.message === "string" ? result.message : labels.request_failed;
-		card.querySelector("[data-diagnostic-copy]").hidden = !["failed", "error"].includes(status) || !card.querySelector("[data-diagnostic-message]").textContent;
+		const copyButton = card.querySelector("[data-diagnostic-copy]");
+		copyButton.hidden = !["failed", "error", "warning"].includes(status) && !Object.values(JSON.parse(card.dataset.diagnosticFindings)).some(items => items.length > 0);
 		const remediation = card.querySelector("[data-diagnostic-remediation]");
 		const advice = result && typeof result.remediation === "string" ? result.remediation : "";
 		remediation.hidden = advice === "";
@@ -256,6 +262,7 @@
 			status: card.dataset.status,
 			message: card.querySelector("[data-diagnostic-message]").textContent,
 			remediation: card.querySelector("[data-diagnostic-remediation-text]").textContent,
+			findings: JSON.parse(card.dataset.diagnosticFindings || "{}"),
 			details: Array.from(card.querySelectorAll("[data-diagnostic-measures] dl"), item => ({
 				label: item.querySelector("dt").textContent,
 				value: JSON.parse(item.querySelector("dd").dataset.diagnosticValue)
@@ -279,25 +286,43 @@
 
 	async function copyReport() {
 		if(completedAt === null || selectedArea === null || !root.isConnected) return;
-		await copyText(JSON.stringify(currentReport(), null, 2), announcement, labels.export_copied, labels.export_failed);
-		announcement.classList.add("is-visible");
+		await copyText(JSON.stringify(currentReport(), null, 2), exportButton, announcement);
 	}
 
-	async function copyText(text, feedback, success, failure) {
+	async function copyText(text, button, feedback) {
+		if(button.getAttribute("aria-disabled") === "true") return;
+		const current = generation;
+		const valid = () => generation === current && root.isConnected && button.isConnected;
+		button.setAttribute("aria-disabled", "true");
+		feedback.textContent = "";
 		try {
-			if(!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") {
-				throw new Error("Clipboard API unavailable");
-			}
 			await navigator.clipboard.writeText(text);
-			feedback.textContent = success;
+			if(!valid()) return;
+			button.style.minWidth = button.getBoundingClientRect().width + "px";
+			button.replaceChildren();
+			appendMenuActionContent(button, labels.copied, "check-lg");
+			setTimeout(() => {
+				if(valid()) resetCopy(button);
+			}, 2500);
 		} catch(error) {
-			feedback.textContent = failure;
+			if(!valid()) return;
+			resetCopy(button);
+			feedback.textContent = labels.export_failed;
+			feedback.classList.add("is-visible");
 		}
+	}
+
+	function resetCopy(button) {
+		button.removeAttribute("aria-disabled");
+		button.style.minWidth = "";
+		button.replaceChildren();
+		appendMenuActionContent(button, labels.export_json, "copy");
 	}
 
 	async function runAll() {
 		if(!selectedArea) return;
 		generation++;
+		resetCopy(exportButton);
 		const current = generation;
 		completedAt = null;
 		exportButton.disabled = true;
@@ -305,11 +330,14 @@
 		activeController = null;
 		for(const card of cards) {
 			card.dataset.status = "pending";
+			delete card.dataset.diagnosticFindings;
 			card.querySelector("[data-diagnostic-badge]").textContent = labels.pending;
 			card.querySelector("[data-diagnostic-message]").textContent = "";
+			resetCopy(card.querySelector("[data-diagnostic-copy]"));
 			card.querySelector("[data-diagnostic-copy]").hidden = true;
 			card.querySelector("[data-diagnostic-copy-status]").textContent = "";
 			card.querySelector("[data-diagnostic-remediation]").hidden = true;
+			card.querySelector("[data-diagnostic-remediation-text]").textContent = "";
 			const measures = card.querySelector("[data-diagnostic-measures]");
 			measures.replaceChildren();
 			measures.hidden = true;
@@ -398,9 +426,10 @@
 			toggle.setAttribute("aria-controls", extraId);
 			toggle.addEventListener("click", () => setExpanded(card, toggle.getAttribute("aria-expanded") !== "true"));
 			const copyButton = card.querySelector("[data-diagnostic-copy]");
+			resetCopy(copyButton);
 			copyButton.addEventListener("click", () => {
 				if(copyButton.hidden || !root.isConnected || !card.isConnected) return;
-				copyText(JSON.stringify(checkReport(card), null, 2), card.querySelector("[data-diagnostic-copy-status]"), labels.errors_copied, labels.errors_copy_failed);
+				copyText(JSON.stringify(checkReport(card), null, 2), copyButton, card.querySelector("[data-diagnostic-copy-status]"));
 			});
 			list.appendChild(card);
 			cards.push(card);

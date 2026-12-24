@@ -29,6 +29,7 @@ use Base3\CoreFoundation\LinkTarget\Api\ILinkTargetService;
 use Base3\CoreFoundation\Session\Api\ISession;
 use Base3\CoreFoundation\Translation\Api\ITranslation;
 use Base3\CoreFoundation\Usermanager\Permission;
+use Base3\CoreFoundation\Api\IAssetResolver;
 use InvalidArgumentException;
 use Throwable;
 
@@ -47,7 +48,8 @@ final class DiagnosticScopeDisplay implements IDisplay {
 		private readonly IRequest $request,
 		private readonly ISession $session,
 		private readonly IMvcView $view,
-		private readonly ILinkTargetService $links
+		private readonly ILinkTargetService $links,
+		private readonly IAssetResolver $assetResolver
 	) {}
 
 	public static function getName(): string {
@@ -144,6 +146,8 @@ final class DiagnosticScopeDisplay implements IDisplay {
 		$this->view->setTemplate('Display/DiagnosticScopeDisplay.php');
 		$this->view->assign('id', 'base3-diagnostic-' . bin2hex(random_bytes(6)));
 		$this->view->assign('scopes', $areas);
+		$this->view->assign('gridCss', $this->assetResolver->resolve('plugin/ClientStack/assets/modulargrid/styles/modulargrid.css'));
+		$this->view->assign('gridIcons', $this->assetResolver->resolve('plugin/ClientStack/assets/modulargrid/utils/icons.js'));
 		$this->view->assign('initialScope', $initialScope);
 		$this->view->assign('csrf', $this->csrfToken());
 		$keys = [
@@ -152,7 +156,7 @@ final class DiagnosticScopeDisplay implements IDisplay {
 			'pending', 'all', 'search', 'search_placeholder', 'run_again', 'checking',
 			'finished', 'progress', 'remediation', 'no_checks', 'no_results',
 			'request_failed', 'run_started', 'run_finished', 'filter_label', 'unknown',
-			'export_json', 'export_copied', 'export_failed', 'copy_errors', 'errors_copied', 'errors_copy_failed'
+			'export_json', 'export_copied', 'export_failed', 'copied'
 		];
 		$labels = [];
 		foreach($keys as $key) {
@@ -197,7 +201,8 @@ final class DiagnosticScopeDisplay implements IDisplay {
 			'remediation' => $result->remediationKey !== ''
 				? $this->translation->translate('DiagnosticChecks', $name, $result->remediationKey, $result->remediationKey, $result->replacements)
 				: '',
-			'details' => $details
+			'details' => $details,
+			'findings' => (object)$result->findings
 		], $final);
 	}
 
@@ -234,7 +239,7 @@ final class DiagnosticScopeDisplay implements IDisplay {
 				header('Cache-Control: no-store');
 			}
 		}
-		return json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+		return json_encode($data, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 	}
 
 }

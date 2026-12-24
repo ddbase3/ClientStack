@@ -426,7 +426,7 @@ The new `DiagnosticScopeDisplay` provides an administrator-only read-only diagno
 
 ### Diagnostic report clipboard export
 
-Individual failed or error check results can also be copied as JSON using the same check fields as the full report on explicit user action. The same browser/OS clipboard and disclosure limitations apply; no additional server request or storage is introduced.
+Individual failed, error or warning check results can also be copied as JSON using the shared Copy report label using the same check fields as the full report on explicit user action. The same browser/OS clipboard and disclosure limitations apply; no additional server request or storage is introduced.
 
 The diagnostics UI exposes a user-initiated JSON copy operation for the most recent **completed** run of the **selected diagnostic area**, not a system-wide all-areas report. The JSON includes scope name/title/description, completion time, all listed checks with their translated status/message/remediation and the aggregate values rendered in the UI. Search and status filters do not remove records from this export. It excludes the session CSRF token, transport endpoint and browser identity, and the UI does not store or transmit the report to an external destination. Results remain in the current page DOM; switching areas or rerunning checks disables copying until the selected run finishes. The clipboard is managed by the browser/OS, outside ClientStack's retention control. Users must separately assess any subsequent disclosure, especially when pasting into an external AI provider. Each check remains responsible for excluding sensitive values from its result.
 
@@ -587,3 +587,8 @@ or contact a new recipient. Skill package naming is a presentation convention;
 the existing confirmed installation operation retains its catalog revision,
 permission and provider archive validation checks. Listing and installation
 failures do not add a new data store or extend provider retention.
+
+
+### Complete diagnostic findings
+
+Source diagnostics retain all categorized findings in the diagnostic result, independently of the compact message preview. Findings must exclude personal data, secrets and sensitive content. The authorized diagnostics response and user-initiated JSON clipboard export include these findings; no new persistent storage or external recipient is introduced.
