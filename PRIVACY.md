@@ -604,3 +604,12 @@ failures do not add a new data store or extend provider retention.
 ### Complete diagnostic findings
 
 Source diagnostics retain all categorized findings in the diagnostic result, and the full diagnostic message. Only the ClientStack presentation preview is shortened; the JSON report retains the complete message. Findings must exclude personal data, secrets and sensitive content. The authorized diagnostics response and user-initiated JSON clipboard export include these findings; no new persistent storage or external recipient is introduced.
+
+Input-file deletion is an explicit user-confirmed same-origin operation. The
+browser sends only the existing conversation ID, canonical input path and
+listed ETag to its configured host, not credentials or file bytes. On confirmed
+success the input listing is refreshed from its first page; a stale revision,
+permission denial or failure does not display a successful deletion. The
+frontend does not retain extra state or call the provider directly. The host
+and provider own actual file deletion and any remaining retention obligations;
+previously processed contents and derived files are not erased by this button.

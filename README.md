@@ -597,7 +597,14 @@ The workspace file icon in the composer opens the shared ModularDropdown above
 the trigger rather than expanding the composer. The Input tab lists the actual
 input directory; the Output tab lists published immutable artifacts, not arbitrary
 working files. Both tabs use the same accessible, equal-width file cards,
-revision-bound download actions and independent pagination. The three compact
+revision-bound download actions and independent pagination. Input cards also
+offer a keyboard-operable trash icon (`assets/icons/trash.svg`) immediately
+beside download. The user confirms the named file before the existing host
+endpoint deletes its listed revision. A failed operation retains the existing
+card; after provider confirmation Input reloads from its first page, reports
+the result in the live region, and restores keyboard focus. A failed refresh
+after a successful deletion is reported separately. Output and assistant
+message cards do not offer deletion. The three compact
 toolbar actions and the inline skill installation button use ModularGrid's
 standard `mg-button` style and the shared ClientStack SVG assets, including
 `file-earmark.svg`. The entire chat surface is a file drop target when workspace

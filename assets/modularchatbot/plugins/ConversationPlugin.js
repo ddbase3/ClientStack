@@ -61,7 +61,7 @@ function workspaceIcon(url, className = '') {
 	return icon;
 }
 
-function workspaceFileCard(href, file, strings, icons, install = null) {
+function workspaceFileCard(href, file, strings, icons, install = null, remove = null) {
 	const card = document.createElement('span');
 	card.className = 'base3-chatbot-artifact';
 	const link = document.createElement('a');
@@ -86,6 +86,19 @@ function workspaceFileCard(href, file, strings, icons, install = null) {
 	info.append(name, size);
 	link.append(icon, info, workspaceIcon(icons.download, 'base3-chatbot-artifact-download-icon'));
 	card.append(link);
+	if (remove) {
+		card.classList.add('base3-chatbot-artifact-input');
+		const action = document.createElement('button');
+		action.type = 'button';
+		action.className = 'base3-chatbot-artifact-delete';
+		action.title = strings.workspaceDelete + ': ' + file.filename;
+		action.setAttribute('aria-label', action.title);
+		action.append(workspaceIcon(icons.workspaceDelete));
+		action.addEventListener('click', event => {
+			if (event.isTrusted) remove(file, action);
+		});
+		card.append(action);
+	}
 	if (install && isWorkspaceSkillPackage(file.filename)) {
 		const action = document.createElement('button');
 		action.type = 'button';
@@ -582,6 +595,37 @@ export const ConversationPlugin = {
 				control.disabled = false;
 			}
 		};
+		const deleteInput = async (id, file, control) => {
+			if (context.getConversationId() !== id || !control.isConnected || control.disabled
+				|| !window.confirm(strings.workspaceConfirmDelete + '\n' + file.filename)) return;
+			const restoreFocus = document.activeElement === control;
+			control.disabled = true;
+			try {
+				await operation(async (activeId) => {
+					if (activeId !== id) return;
+					const result = await call(id, 'delete', { area: 'input', path: file.path, etag: file.etag });
+					if (result.deleted !== true || result.path !== file.path) throw new Error(strings.workspaceFailed);
+					if (context.getConversationId() !== id) return;
+					let feedback = strings.workspaceDeleted + ' ' + file.filename;
+					// A committed deletion invalidates the input cursor. Refresh only Input,
+					// and never repeat or report the committed mutation as failed.
+					try {
+						await render(id, 'input');
+					} catch (error) {
+						if (error?.name !== 'AbortError') feedback += ' ' + strings.workspaceRefreshFailed;
+					}
+					if (context.getConversationId() !== id || context.signal.aborted) return;
+					status.textContent = feedback;
+					context.chatbot.announce(feedback);
+				}, false);
+			} finally {
+				control.disabled = false;
+				if (restoreFocus && context.getConversationId() === id && isDropdownOpen(section)
+					&& !panels.input.panel.hidden) {
+					(control.isConnected ? control : panels.input.tab).focus();
+				}
+			}
+		};
 		const clearPanel = (area) => {
 			const pane = panels[area];
 			pane.list.replaceChildren();
@@ -600,7 +644,8 @@ export const ConversationPlugin = {
 				if (area === 'output') catalog = '';
 			}
 			const createCard = file => area === 'input'
-				? workspaceFileCard(inputDownloadUrl(url, id, file), file, strings, icons)
+				? workspaceFileCard(inputDownloadUrl(url, id, file), file, strings, icons, null,
+					(item, control) => deleteInput(id, item, control))
 				: workspaceFileCard(artifactDownloadUrl(url, id, file), file, strings, icons,
 					(item, control, feedback) => installArtifact(id, item, control, feedback));
 			const visited = new Set();

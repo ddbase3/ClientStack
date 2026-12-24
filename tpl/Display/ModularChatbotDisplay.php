@@ -56,6 +56,7 @@
 				'close' => $this->_['icons']['close'],
 				'file' => $this->_['icons']['file'],
 				'download' => $this->_['icons']['download'],
+				'workspaceDelete' => $this->_['icons']['workspaceDelete'],
 				'upload' => $this->_['icons']['upload'],
 				'install' => $this->_['icons']['install'],
 				'refresh' => $this->_['icons']['refresh']

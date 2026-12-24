@@ -29,6 +29,10 @@ final class ModularChatbotDisplay implements IChatbotDisplay {
 		'workspaceOutput' => '',
 		'workspaceInputEmpty' => '',
 		'workspaceDownload' => '',
+		'workspaceDelete' => '',
+		'workspaceConfirmDelete' => '',
+		'workspaceDeleted' => '',
+		'workspaceRefreshFailed' => '',
 		'workspaceUpload' => '',
 		'workspaceInstallZip' => '',
 		'workspaceInstall' => '',
@@ -305,6 +309,7 @@ final class ModularChatbotDisplay implements IChatbotDisplay {
 			'info' => $this->resolveIcon('info'),
 			'file' => $this->resolveVersionedAsset('plugin/ClientStack/assets/icons/file-earmark.svg'),
 			'download' => $this->resolveVersionedAsset('plugin/ClientStack/assets/icons/download.svg'),
+			'workspaceDelete' => $this->resolveVersionedAsset('plugin/ClientStack/assets/icons/trash.svg'),
 			'upload' => $this->resolveVersionedAsset('plugin/ClientStack/assets/icons/upload.svg'),
 			'install' => $this->resolveVersionedAsset('plugin/ClientStack/assets/icons/box-arrow-in-down.svg'),
 			'refresh' => $this->resolveVersionedAsset('plugin/ClientStack/assets/icons/arrow-clockwise.svg')
