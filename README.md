@@ -431,6 +431,8 @@ The UI uses the existing `TabControlDisplay` with a single `diagnosticscopedispl
 
 ### Diagnostic report export
 
+Each failed or error check with a message offers **Copy errors** to copy its complete check result as JSON (using the same fields as the full report), with localized success or failure feedback. The existing JSON report remains available.
+
 `DiagnosticScopeDisplay` enables **Copy report as JSON** only after the sequential run has completed. The browser constructs the report from the last selected and completed diagnostic area, regardless of search or status filters. Switching areas invalidates the previous report and starts a new run. It includes the scope, completion timestamp, all check IDs and descriptions, statuses, translated messages, remediation text, aggregate counters and safe measurement labels/values. A rerun invalidates the previous report until all checks complete. The export uses `navigator.clipboard.writeText()` in a user click handler and performs no server-side export request or persistent storage. Clipboard permission or secure-context failures are displayed using the owning ClientStack translations.
 
 The report is intended for technical review, including manual use in an AI assistant. Administrators should still review its contents before pasting it into an external service.

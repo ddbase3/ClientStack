@@ -73,6 +73,8 @@
 				<div class="base3-diagnostic-measures" data-diagnostic-measures hidden></div>
 				<div class="base3-diagnostic-check-extra" data-diagnostic-extra hidden>
 					<p class="base3-diagnostic-check-message" data-diagnostic-message></p>
+					<button type="button" class="btn btn-default" data-diagnostic-copy hidden><?php echo $esc($labels['copy_errors']); ?></button>
+					<p role="status" data-diagnostic-copy-status></p>
 					<p class="base3-diagnostic-check-description" data-diagnostic-description></p>
 					<div class="base3-diagnostic-remediation" data-diagnostic-remediation hidden>
 						<strong><?php echo $esc($labels['remediation']); ?>:</strong>
@@ -223,6 +225,7 @@
 		card.querySelector("[data-diagnostic-badge]").textContent = labels[status] || labels.unknown;
 		card.querySelector("[data-diagnostic-message]").textContent =
 			result && typeof result.message === "string" ? result.message : labels.request_failed;
+		card.querySelector("[data-diagnostic-copy]").hidden = !["failed", "error"].includes(status) || !card.querySelector("[data-diagnostic-message]").textContent;
 		const remediation = card.querySelector("[data-diagnostic-remediation]");
 		const advice = result && typeof result.remediation === "string" ? result.remediation : "";
 		remediation.hidden = advice === "";
@@ -245,6 +248,21 @@
 		setExpanded(card, status !== "passed");
 	}
 
+	function checkReport(card) {
+		return {
+			id: card.dataset.diagnosticCheck,
+			title: card.querySelector("[data-diagnostic-title]").textContent.trim(),
+			description: card.querySelector("[data-diagnostic-description]").textContent.trim(),
+			status: card.dataset.status,
+			message: card.querySelector("[data-diagnostic-message]").textContent,
+			remediation: card.querySelector("[data-diagnostic-remediation-text]").textContent,
+			details: Array.from(card.querySelectorAll("[data-diagnostic-measures] dl"), item => ({
+				label: item.querySelector("dt").textContent,
+				value: JSON.parse(item.querySelector("dd").dataset.diagnosticValue)
+			}))
+		};
+	}
+
 	function currentReport() {
 		const counts = {total: cards.length};
 		for(const status of ["passed", "failed", "warning", "error", "not_applicable", "pending"]) {
@@ -255,33 +273,25 @@
 			scope: {id: selectedArea.name, title: selectedArea.title, description: selectedArea.description},
 			completedAt,
 			summary: counts,
-			checks: cards.map(card => ({
-				id: card.dataset.diagnosticCheck,
-				title: card.querySelector("[data-diagnostic-title]").textContent.trim(),
-				description: card.querySelector("[data-diagnostic-description]").textContent.trim(),
-				status: card.dataset.status,
-				message: card.querySelector("[data-diagnostic-message]").textContent,
-				remediation: card.querySelector("[data-diagnostic-remediation-text]").textContent,
-				details: Array.from(card.querySelectorAll("[data-diagnostic-measures] dl"), item => ({
-					label: item.querySelector("dt").textContent,
-					value: JSON.parse(item.querySelector("dd").dataset.diagnosticValue)
-				}))
-			}))
+			checks: cards.map(checkReport)
 		};
 	}
 
 	async function copyReport() {
 		if(completedAt === null || selectedArea === null || !root.isConnected) return;
+		await copyText(JSON.stringify(currentReport(), null, 2), announcement, labels.export_copied, labels.export_failed);
+		announcement.classList.add("is-visible");
+	}
+
+	async function copyText(text, feedback, success, failure) {
 		try {
 			if(!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") {
 				throw new Error("Clipboard API unavailable");
 			}
-			await navigator.clipboard.writeText(JSON.stringify(currentReport(), null, 2));
-			announcement.textContent = labels.export_copied;
-			announcement.classList.add("is-visible");
+			await navigator.clipboard.writeText(text);
+			feedback.textContent = success;
 		} catch(error) {
-			announcement.textContent = labels.export_failed;
-			announcement.classList.add("is-visible");
+			feedback.textContent = failure;
 		}
 	}
 
@@ -297,6 +307,8 @@
 			card.dataset.status = "pending";
 			card.querySelector("[data-diagnostic-badge]").textContent = labels.pending;
 			card.querySelector("[data-diagnostic-message]").textContent = "";
+			card.querySelector("[data-diagnostic-copy]").hidden = true;
+			card.querySelector("[data-diagnostic-copy-status]").textContent = "";
 			card.querySelector("[data-diagnostic-remediation]").hidden = true;
 			const measures = card.querySelector("[data-diagnostic-measures]");
 			measures.replaceChildren();
@@ -385,6 +397,11 @@
 			const toggle = card.querySelector("[data-diagnostic-toggle]");
 			toggle.setAttribute("aria-controls", extraId);
 			toggle.addEventListener("click", () => setExpanded(card, toggle.getAttribute("aria-expanded") !== "true"));
+			const copyButton = card.querySelector("[data-diagnostic-copy]");
+			copyButton.addEventListener("click", () => {
+				if(copyButton.hidden || !root.isConnected || !card.isConnected) return;
+				copyText(JSON.stringify(checkReport(card), null, 2), card.querySelector("[data-diagnostic-copy-status]"), labels.errors_copied, labels.errors_copy_failed);
+			});
 			list.appendChild(card);
 			cards.push(card);
 		}

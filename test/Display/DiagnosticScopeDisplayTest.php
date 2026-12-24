@@ -71,6 +71,10 @@ final class DiagnosticScopeDisplayTest extends TestCase {
 		self::assertStringContainsString('data-diagnostic-launch="dependencydiagnosticscope"', $html);
 		self::assertStringContainsString('data-diagnostic-results', $html);
 		self::assertStringContainsString('data-diagnostic-check-template', $html);
+		self::assertStringContainsString('data-diagnostic-copy hidden', $html);
+		self::assertStringContainsString('data-diagnostic-copy-status', $html);
+		self::assertStringContainsString('JSON.stringify(checkReport(card), null, 2)', $html);
+		self::assertStringContainsString('cards.map(checkReport)', $html);
 		self::assertStringContainsString('if(initialScope) runArea(initialScope);', $html);
 		self::assertStringContainsString('selectedArea.endpoint', $html);
 		self::assertStringContainsString('areaRow.appendChild(results);', $html);

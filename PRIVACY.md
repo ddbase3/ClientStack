@@ -426,6 +426,8 @@ The new `DiagnosticScopeDisplay` provides an administrator-only read-only diagno
 
 ### Diagnostic report clipboard export
 
+Individual failed or error check results can also be copied as JSON using the same check fields as the full report on explicit user action. The same browser/OS clipboard and disclosure limitations apply; no additional server request or storage is introduced.
+
 The diagnostics UI exposes a user-initiated JSON copy operation for the most recent **completed** run of the **selected diagnostic area**, not a system-wide all-areas report. The JSON includes scope name/title/description, completion time, all listed checks with their translated status/message/remediation and the aggregate values rendered in the UI. Search and status filters do not remove records from this export. It excludes the session CSRF token, transport endpoint and browser identity, and the UI does not store or transmit the report to an external destination. Results remain in the current page DOM; switching areas or rerunning checks disables copying until the selected run finishes. The clipboard is managed by the browser/OS, outside ClientStack's retention control. Users must separately assess any subsequent disclosure, especially when pasting into an external AI provider. Each check remains responsible for excluding sensitive values from its result.
 
 ### Diagnostic check feature permission (2026-10-22)

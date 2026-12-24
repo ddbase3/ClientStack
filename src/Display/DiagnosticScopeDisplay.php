@@ -152,7 +152,7 @@ final class DiagnosticScopeDisplay implements IDisplay {
 			'pending', 'all', 'search', 'search_placeholder', 'run_again', 'checking',
 			'finished', 'progress', 'remediation', 'no_checks', 'no_results',
 			'request_failed', 'run_started', 'run_finished', 'filter_label', 'unknown',
-			'export_json', 'export_copied', 'export_failed'
+			'export_json', 'export_copied', 'export_failed', 'copy_errors', 'errors_copied', 'errors_copy_failed'
 		];
 		$labels = [];
 		foreach($keys as $key) {
