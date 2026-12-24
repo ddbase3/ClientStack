@@ -572,12 +572,24 @@ write operations. Retention and deletion remain with the host settings backend.
 
 ## ModularChatbot workspace transfers
 
-The optional panel sends files selected by the user to the configured same-origin
-host endpoint and displays scoped artifact names/links and operation status. No
+The optional panel sends files selected by the user, either through its picker
+or by dropping them on the enabled chat surface, to the same configured same-origin
+host endpoint and displays scoped artifact names/links and operation status.
+Non-file drags do not send data. The visual drag layer is non-interactive and
+does not collect any data. The shared drop gesture does not change the recipient,
+upload protocol, authorization, retention or skill installation consent. No
 remote provider secrets, persistent browser storage or direct provider URLs are
 introduced. The existing browser conversation lifecycle clears the list when
 switching chats. A user must explicitly confirm skill installation. Host and
 remote processing/retention are documented by Chatbot and MissionBay.
+
+The dropdown also lists authorized input paths, names, sizes and revision
+tokens and offers explicit input-file downloads. Values are held only in
+the active chat DOM and cleared on hydrated conversation changes. Links
+use the host endpoint and can appear in browser history; they contain no
+provider credentials and never replace fresh server authorization.
+Unpublished work/output files remain excluded. No new browser storage,
+recipient or retention period is introduced.
 
 Published artifact cards in assistant messages reuse the authorized workspace
 listing and current conversation identity. They show the provider-supplied file

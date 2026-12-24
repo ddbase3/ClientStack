@@ -42,45 +42,63 @@ export function isWorkspaceSkillPackage(filename) {
 	return typeof filename === 'string' && /(?:^|-)skill\.zip$/i.test(filename);
 }
 
-function artifactCard(endpoint, conversationId, artifact, strings, install) {
+function inputDownloadUrl(endpoint, conversationId, file) {
+	const href = new URL(endpoint);
+	href.searchParams.set('workspace_action', 'download');
+	href.searchParams.set('conversation_id', conversationId);
+	href.searchParams.set('area', 'input');
+	href.searchParams.set('path', file.path);
+	href.searchParams.set('etag', file.etag);
+	return href;
+}
+
+function workspaceIcon(url, className = '') {
+	const icon = document.createElement('img');
+	icon.src = url;
+	icon.alt = '';
+	icon.className = className;
+	icon.setAttribute('aria-hidden', 'true');
+	return icon;
+}
+
+function workspaceFileCard(href, file, strings, icons, install = null) {
 	const card = document.createElement('span');
 	card.className = 'base3-chatbot-artifact';
 	const link = document.createElement('a');
 	link.className = 'base3-chatbot-artifact-download';
-	link.href = artifactDownloadUrl(endpoint, conversationId, artifact).href;
+	link.href = href.href;
 	link.target = '_blank';
 	link.rel = 'noopener noreferrer';
-	link.download = artifact.filename;
-	const icon = document.createElement('span');
-	icon.className = 'base3-chatbot-artifact-icon';
-	icon.setAttribute('aria-hidden', 'true');
+	link.download = file.filename.split('/').pop();
+	const icon = workspaceIcon(icons.file, 'base3-chatbot-artifact-icon');
 	const info = document.createElement('span');
 	info.className = 'base3-chatbot-artifact-info';
 	const name = document.createElement('span');
 	name.className = 'base3-chatbot-artifact-name';
-	name.textContent = artifact.filename;
+	name.textContent = file.filename;
 	const size = document.createElement('span');
 	size.className = 'base3-chatbot-artifact-size';
-	if (Number.isSafeInteger(artifact.size_bytes) && artifact.size_bytes >= 0) {
-		size.textContent = new Intl.NumberFormat(undefined, { style: 'unit', unit: 'byte', unitDisplay: 'short' }).format(artifact.size_bytes);
+	if (Number.isSafeInteger(file.size_bytes) && file.size_bytes >= 0) {
+		size.textContent = new Intl.NumberFormat(undefined, { style: 'unit', unit: 'byte', unitDisplay: 'short' }).format(file.size_bytes);
 	}
-	const label = document.createElement('span');
-	label.className = 'base3-chatbot-artifact-label';
-	label.textContent = strings.workspaceDownload;
+	link.title = strings.workspaceDownload + ': ' + file.filename;
+	link.setAttribute('aria-label', [link.title, size.textContent].filter(Boolean).join(', '));
 	info.append(name, size);
-	link.append(icon, info, label);
+	link.append(icon, info, workspaceIcon(icons.download, 'base3-chatbot-artifact-download-icon'));
 	card.append(link);
-	if (isWorkspaceSkillPackage(artifact.filename)) {
+	if (install && isWorkspaceSkillPackage(file.filename)) {
 		const action = document.createElement('button');
 		action.type = 'button';
-		action.className = 'base3-chatbot-artifact-install';
-		action.textContent = strings.workspaceInstall;
-		action.setAttribute('aria-label', strings.workspaceInstall + ': ' + artifact.filename);
+		action.className = 'mg-button base3-chatbot-workspace-action base3-chatbot-artifact-install';
+		const label = document.createElement('span');
+		label.textContent = strings.workspaceInstall;
+		action.append(workspaceIcon(icons.install), label);
+		action.setAttribute('aria-label', strings.workspaceInstall + ': ' + file.filename);
 		const status = document.createElement('span');
 		status.className = 'base3-chatbot-artifact-status';
 		status.setAttribute('role', 'status');
 		action.addEventListener('click', event => {
-			if (event.isTrusted) install(artifact, action, status);
+			if (event.isTrusted) install(file, action, status);
 		});
 		card.append(action, status);
 	}
@@ -355,7 +373,7 @@ export const ConversationPlugin = {
 		}
 
 		applyState(initialState, { hydrate: true });
-		if (options.urls?.workspace) this.installWorkspace(context, state, setBusy);
+		if (options.urls?.workspace) await this.installWorkspace(context, state, setBusy);
 
 		state.unsubscribe.push(
 			context.events.on('chatbot:sending-changed', ({ sending }) => {
@@ -396,16 +414,33 @@ export const ConversationPlugin = {
 		);
 	},
 
-	installWorkspace(context, state, setBusy) {
+	async installWorkspace(context, state, setBusy) {
 		const strings = state.options.strings;
+		const icons = state.options.icons;
 		const url = new URL(state.options.urls.workspace, window.location.href);
 		if (url.origin !== window.location.origin) throw new Error(strings.workspaceFailed);
-		const section = document.createElement('details');
-		section.className = 'base3-chatbot-workspace';
-		const summary = document.createElement('summary');
-		summary.textContent = strings.workspaceFiles;
-		const list = document.createElement('ul');
+		const { attachFloatingDropdown, isDropdownOpen, setFloatingDropdownOpen, appendMenuActionContent } =
+			await import('../../modulardropdown/index.js');
+		const { bindFileDropZone } = await import('../../filemanager/utils/dropzone.js');
+		if (context.signal.aborted) return;
+
+		const idPrefix = context.chatbot.instanceId + '-workspace';
+		const section = document.createElement('div');
+		section.className = 'base3-chatbot-workspace mg-dropdown';
+		const summary = document.createElement('button');
+		summary.type = 'button';
+		summary.className = 'base3-chatbot-control';
+		summary.title = strings.workspaceFiles;
+		summary.setAttribute('aria-label', strings.workspaceFiles);
+		summary.appendChild(workspaceIcon(icons.file));
+		const menu = document.createElement('div');
+		menu.id = idPrefix + '-menu';
+		menu.className = 'base3-chatbot-workspace-menu mg-dropdown-menu';
+		menu.hidden = true;
+		section.append(summary, menu);
+
 		const status = document.createElement('div');
+		status.className = 'base3-chatbot-workspace-status';
 		status.setAttribute('role', 'status');
 		const input = document.createElement('input');
 		input.type = 'file';
@@ -415,15 +450,67 @@ export const ConversationPlugin = {
 		zip.type = 'file';
 		zip.accept = '.zip,application/zip';
 		zip.hidden = true;
-		const button = (label, action) => {
+		const button = (label, action, icon = '') => {
 			const element = document.createElement('button');
 			element.type = 'button';
-			element.textContent = label;
+			element.className = 'mg-button base3-chatbot-workspace-action';
+			appendMenuActionContent(element, label, icon ? workspaceIcon(icon) : null);
 			element.addEventListener('click', action, { signal: context.signal });
 			return element;
 		};
+
+		const areas = ['input', 'output'];
+		const tabs = document.createElement('div');
+		tabs.className = 'base3-chatbot-workspace-tabs';
+		tabs.setAttribute('role', 'tablist');
+		tabs.setAttribute('aria-label', strings.workspaceFiles);
+		const panels = {};
+		const selectArea = (area, focus = false) => {
+			for (const key of areas) {
+				const selected = key === area;
+				panels[key].tab.setAttribute('aria-selected', String(selected));
+				panels[key].tab.tabIndex = selected ? 0 : -1;
+				panels[key].panel.hidden = !selected;
+			}
+			if (focus) panels[area].tab.focus();
+		};
+		for (const area of areas) {
+			const tab = document.createElement('button');
+			tab.type = 'button';
+			tab.id = idPrefix + '-' + area + '-tab';
+			tab.className = 'base3-chatbot-workspace-tab';
+			tab.textContent = area === 'input' ? strings.workspaceInput : strings.workspaceOutput;
+			tab.setAttribute('role', 'tab');
+			const panel = document.createElement('div');
+			panel.id = idPrefix + '-' + area + '-panel';
+			panel.className = 'base3-chatbot-workspace-panel';
+			panel.setAttribute('role', 'tabpanel');
+			panel.setAttribute('aria-labelledby', tab.id);
+			panel.tabIndex = 0;
+			tab.setAttribute('aria-controls', panel.id);
+			tab.addEventListener('click', () => selectArea(area), { signal: context.signal });
+			tab.addEventListener('keydown', event => {
+				let next;
+				if (event.key === 'Home') next = areas[0];
+				else if (event.key === 'End') next = areas[areas.length - 1];
+				else if (['ArrowLeft', 'ArrowRight'].includes(event.key)) next = areas.find(key => key !== area);
+				else return;
+				event.preventDefault();
+				selectArea(next, true);
+			}, { signal: context.signal });
+			tabs.appendChild(tab);
+			const list = document.createElement('ul');
+			const empty = document.createElement('div');
+			empty.className = 'base3-chatbot-workspace-empty';
+			empty.textContent = area === 'input' ? strings.workspaceInputEmpty : strings.workspaceEmpty;
+			const more = button(strings.workspaceMore, () => operation(id => render(id, area, true), false));
+			more.hidden = true;
+			panel.append(list, empty, more);
+			panels[area] = { tab, panel, list, empty, more, nextCursor: null };
+		}
+		selectArea('input');
+
 		let catalog = '';
-		let nextCursor = null;
 		let generation = 0;
 		const call = async (id, action, values = {}, file = null) => {
 			const body = new FormData();
@@ -446,6 +533,7 @@ export const ConversationPlugin = {
 				return;
 			}
 			setBusy(true);
+			menu.setAttribute('aria-busy', 'true');
 			feedback.textContent = '';
 			try {
 				if (!context.getConversationId() && create) {
@@ -460,6 +548,7 @@ export const ConversationPlugin = {
 					context.chatbot.announce(strings.workspaceFailed);
 				}
 			} finally {
+				menu.setAttribute('aria-busy', 'false');
 				setBusy(false);
 			}
 		};
@@ -483,7 +572,7 @@ export const ConversationPlugin = {
 					// Installation is already committed; a later refresh failure must
 					// not report it as failed or cause the mutation to be repeated.
 					try {
-						await render(activeId);
+						await render(activeId, 'output');
 					} catch (error) {
 						context.events.emit('chatbot:error', error);
 					}
@@ -493,53 +582,84 @@ export const ConversationPlugin = {
 				control.disabled = false;
 			}
 		};
-		const render = async (id, append = false) => {
+		const clearPanel = (area) => {
+			const pane = panels[area];
+			pane.list.replaceChildren();
+			pane.nextCursor = null;
+			pane.more.hidden = true;
+			pane.empty.hidden = false;
+		};
+		const render = async (id, area, append = false) => {
 			const current = ++generation;
-			let pending = pendingLinks(id);
-			let cursor = append ? nextCursor : null;
-			const createCard = artifact => artifactCard(url, id, artifact, strings,
-				(item, control, feedback) => installArtifact(id, item, control, feedback));
+			const pane = panels[area];
+			let pending = area === 'output' ? pendingLinks(id) : [];
+			let cursor = append ? pane.nextCursor : null;
+			if (!append) {
+				clearPanel(area);
+				pane.empty.hidden = true;
+				if (area === 'output') catalog = '';
+			}
+			const createCard = file => area === 'input'
+				? workspaceFileCard(inputDownloadUrl(url, id, file), file, strings, icons)
+				: workspaceFileCard(artifactDownloadUrl(url, id, file), file, strings, icons,
+					(item, control, feedback) => installArtifact(id, item, control, feedback));
 			const visited = new Set();
 			do {
 				if (cursor && visited.has(cursor)) throw new Error(strings.workspaceFailed);
 				if (cursor) visited.add(cursor);
-				const data = await call(id, 'list', cursor ? { cursor } : {});
+				const data = await call(id, 'list', { ...(area === 'input' ? { area } : {}), ...(cursor ? { cursor } : {}) });
 				if (current !== generation || context.getConversationId() !== id) return;
-				catalog = data.catalog_etag;
-				if (!append && cursor === null) list.replaceChildren();
-				for (const artifact of data.items) {
+				if (area === 'output') catalog = data.catalog_etag;
+				for (const file of data.items) {
 					const row = document.createElement('li');
-					row.appendChild(createCard(artifact));
-					list.appendChild(row);
+					row.appendChild(createCard(file));
+					pane.list.appendChild(row);
 					pending = pending.filter(({ link, reference }) => {
-						if (reference.id !== artifact.id || reference.etag !== artifact.etag) return true;
-						if (link.isConnected) link.replaceWith(createCard(artifact));
+						if (reference.id !== file.id || reference.etag !== file.etag) return true;
+						if (link.isConnected) link.replaceWith(createCard(file));
 						return false;
 					});
 				}
 				cursor = data.next_cursor;
-				nextCursor = cursor;
-				more.hidden = !cursor;
+				pane.nextCursor = cursor;
+				pane.more.hidden = !cursor;
 				// Historical download links may refer to a page beyond the first.
 				// Continue the same listing only as far as needed to resolve them.
 			} while (cursor && pending.length);
-			if (!list.children.length) status.textContent = strings.workspaceEmpty;
+			pane.empty.hidden = Boolean(pane.list.children.length || cursor);
+		};
+		const refresh = async (id) => {
+			try {
+				await render(id, 'output');
+			} finally {
+				if (isDropdownOpen(section)) await render(id, 'input');
+			}
 		};
 		const refreshDownloads = () => {
 			const id = context.getConversationId();
-			if (id && !state.busy && !context.isSending() && (section.open || pendingLinks(id).length)) {
-				operation(activeId => render(activeId), false);
+			if (id && !state.busy && !context.isSending() && (isDropdownOpen(section) || pendingLinks(id).length)) {
+				operation(refresh, false);
 			}
 		};
 		const upload = (files) => {
 			if (!files.length) return;
-			section.open = true;
+			selectArea('input');
+			// Start the operation first, so opening the dropdown does not start a competing refresh.
 			operation(async (id) => {
-				for (const file of files) {
-					await call(id, 'upload', {}, file);
-					status.textContent = strings.workspaceUploaded + ' ' + file.name;
+				try {
+					for (const file of files) {
+						await call(id, 'upload', {}, file);
+						status.textContent = strings.workspaceUploaded + ' ' + file.name;
+					}
+				} finally {
+					try {
+						await render(id, 'input');
+					} catch (error) {
+						context.events.emit('chatbot:error', error);
+					}
 				}
 			});
+			setFloatingDropdownOpen(section, true);
 		};
 		input.addEventListener('change', () => {
 			upload(Array.from(input.files || []));
@@ -554,49 +674,45 @@ export const ConversationPlugin = {
 				await call(id, 'install', { catalog_etag: current.catalog_etag }, file);
 				context.chatbot.announce(strings.workspaceInstalled);
 				try {
-					await render(id);
+					await render(id, 'output');
 				} catch (error) {
 					context.events.emit('chatbot:error', error);
 				}
 				status.textContent = strings.workspaceInstalled;
 			});
 		}, { signal: context.signal });
-		const more = button(strings.workspaceMore, () => operation(id => render(id, true), false));
-		more.hidden = true;
-		section.append(summary,
-			button(strings.workspaceUpload, () => input.click()), input,
-			button(strings.workspaceInstallZip, () => zip.click()), zip,
-			button(strings.workspaceRefresh, () => operation(id => render(id))),
-			list, more, status);
+		const toolbar = document.createElement('div');
+		toolbar.className = 'base3-chatbot-workspace-toolbar';
+		toolbar.append(
+			button(strings.workspaceUpload, () => input.click(), icons.upload), input,
+			button(strings.workspaceInstallZip, () => zip.click(), icons.install), zip,
+			button(strings.workspaceRefresh, () => operation(refresh, false), icons.refresh));
 		if (state.options.sessionWorkspace) {
-			section.appendChild(button(strings.newConversation, () => {
+			toolbar.appendChild(button(strings.newConversation, () => {
 				operation(async () => {
 					state.applyState(await state.api.create(getReference(context)), { hydrate: true });
 				}, false);
-			}));
+			}, icons.plus));
 		}
-		section.addEventListener('toggle', () => {
-			if (section.open) refreshDownloads();
-		}, { signal: context.signal });
-		context.ui.addElement('composer-start', context.chatbot.instanceId + '-workspace', section, 30);
-		const composer = context.chatbot.elements.composer;
-		composer.addEventListener('dragover', (event) => {
-			if (Array.from(event.dataTransfer?.types || []).includes('Files')) event.preventDefault();
-		}, { signal: context.signal });
-		composer.addEventListener('drop', (event) => {
-			const files = Array.from(event.dataTransfer?.files || []);
-			if (!files.length) return;
-			event.preventDefault();
-			upload(files);
-		}, { signal: context.signal });
+		const header = document.createElement('div');
+		header.className = 'base3-chatbot-workspace-header';
+		header.append(tabs, toolbar);
+		menu.append(header, panels.input.panel, panels.output.panel, status);
+		context.ui.addElement('composer-start', idPrefix, section, 30);
+		attachFloatingDropdown(section, {
+			summary, menu, preferredAlign: 'start', preferredVertical: 'up',
+			mountRoot: context.chatbot.root,
+			onToggle: open => { if (open) refreshDownloads(); }
+		});
+		context.signal.addEventListener('abort', () => setFloatingDropdownOpen(section, false), { once: true });
+		bindFileDropZone(context.chatbot.root, upload, { signal: context.signal });
 		state.unsubscribe.push(context.events.on('conversation:state-applied', ({ hydrated }) => {
 			if (hydrated) {
 				generation++;
-				list.replaceChildren();
+				for (const area of areas) clearPanel(area);
+				selectArea('input');
 				status.textContent = '';
 				catalog = '';
-				nextCursor = null;
-				more.hidden = true;
 			}
 			// Hydration is inside runOperation; wait until it releases the busy guard.
 			if (hydrated) queueMicrotask(refreshDownloads);

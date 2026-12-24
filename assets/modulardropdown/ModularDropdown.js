@@ -115,7 +115,7 @@ function restoreMenuMount(menu) {
 	originalMount.parent.appendChild(menu);
 }
 
-function positionFloatingDropdown(details, summary, menu, preferredAlign, root) {
+function positionFloatingDropdown(details, summary, menu, preferredAlign, preferredVertical, root) {
 	if (!(details instanceof HTMLElement) || !(summary instanceof HTMLElement) || !(menu instanceof HTMLElement)) {
 		return;
 	}
@@ -135,6 +135,7 @@ function positionFloatingDropdown(details, summary, menu, preferredAlign, root) 
 		bottom: Math.min(window.innerHeight, rootRect?.bottom ?? window.innerHeight) - margin
 	};
 
+	const scrollTop = menu.scrollTop;
 	menu.classList.add('mg-dropdown-menu-floating');
 	menu.style.position = root === document.body ? 'fixed' : 'absolute';
 	menu.style.left = '0px';
@@ -160,7 +161,8 @@ function positionFloatingDropdown(details, summary, menu, preferredAlign, root) 
 	const naturalHeight = menu.scrollHeight + (menu.offsetHeight - menu.clientHeight);
 	const availableBelow = Math.max(0, bounds.bottom - triggerRect.bottom - gap);
 	const availableAbove = Math.max(0, triggerRect.top - bounds.top - gap);
-	const openUpward = naturalHeight > availableBelow && availableAbove > availableBelow;
+	const openUpward = (preferredVertical === 'up' && availableAbove > 0)
+		|| (naturalHeight > availableBelow && availableAbove > availableBelow);
 	const maxHeight = Math.max(0, openUpward ? availableAbove : availableBelow);
 
 	menu.style.maxHeight = `${Math.round(maxHeight)}px`;
@@ -185,6 +187,7 @@ function positionFloatingDropdown(details, summary, menu, preferredAlign, root) 
 	menu.style.maxHeight = `${Math.round(maxHeight)}px`;
 	menu.dataset.mgDropdownAlign = align;
 	menu.dataset.mgDropdownVertical = openUpward ? 'up' : 'down';
+	menu.scrollTop = scrollTop;
 }
 
 function resetFloatingDropdown(menu) {
@@ -253,7 +256,8 @@ export function appendMenuActionContent(button, label, icon = null) {
  * Attach to a native details/summary or a wrapper and button. The caller owns
  * content and action state. mountRoot may be a positioned, unscaled container
  * (for example a dialog); otherwise the menu floats in the document body or
- * the containing native fullscreen element. onToggle receives the open state
+ * the containing native fullscreen element. preferredVertical: "auto" (default)
+ * or "up" to prefer the available space above the trigger. onToggle receives the open state
  * only for connected owners, so removing a rendered view does not change its
  * application-level preference. Existing native details.open remains supported.
  */
@@ -261,6 +265,7 @@ export function attachFloatingDropdown(details, {
 	summary,
 	menu,
 	preferredAlign = 'end',
+	preferredVertical = 'auto',
 	mountRoot = null,
 	onToggle = null
 }) {
@@ -281,8 +286,14 @@ export function attachFloatingDropdown(details, {
 	const requestPosition = () => {
 		window.cancelAnimationFrame(rafId);
 		rafId = window.requestAnimationFrame(() => {
-			positionFloatingDropdown(details, summary, menu, preferredAlign, root);
+			positionFloatingDropdown(details, summary, menu, preferredAlign, preferredVertical, root);
 		});
+	};
+
+	const onWindowScroll = event => {
+		// Scrolling the menu itself does not move its anchor.
+		if (event.target instanceof Node && menu.contains(event.target)) return;
+		requestPosition();
 	};
 
 	const closeDropdown = (focus = false) => {
@@ -330,7 +341,7 @@ export function attachFloatingDropdown(details, {
 			resizeObserver = null;
 		}
 		window.removeEventListener('resize', requestPosition);
-		window.removeEventListener('scroll', requestPosition, true);
+		window.removeEventListener('scroll', onWindowScroll, true);
 		document.removeEventListener('pointerdown', onDocumentPointerDown, true);
 		document.removeEventListener('keydown', onDocumentKeyDown, true);
 		activeDropdowns.delete(details);
@@ -357,16 +368,17 @@ export function attachFloatingDropdown(details, {
 			activeDropdowns.set(details, cleanup);
 			observeDetachedDropdowns();
 			window.addEventListener('resize', requestPosition);
-			window.addEventListener('scroll', requestPosition, true);
+			window.addEventListener('scroll', onWindowScroll, true);
 			document.addEventListener('pointerdown', onDocumentPointerDown, true);
 			document.addEventListener('keydown', onDocumentKeyDown, true);
 			if (typeof ResizeObserver !== 'undefined') {
 				resizeObserver = new ResizeObserver(requestPosition);
 				resizeObserver.observe(summary);
+				resizeObserver.observe(menu);
 				if (root !== document.body) resizeObserver.observe(root);
 			}
 			// Position synchronously so the first keyboard tab sees the visible content.
-			positionFloatingDropdown(details, summary, menu, preferredAlign, root);
+			positionFloatingDropdown(details, summary, menu, preferredAlign, preferredVertical, root);
 		} else {
 			cleanup();
 		}

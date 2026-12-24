@@ -593,6 +593,24 @@ never calls AgentSandbox or receives its API key. Keep the dev and asset copies
 identical.
 
 
+The workspace file icon in the composer opens the shared ModularDropdown above
+the trigger rather than expanding the composer. The Input tab lists the actual
+input directory; the Output tab lists published immutable artifacts, not arbitrary
+working files. Both tabs use the same accessible, equal-width file cards,
+revision-bound download actions and independent pagination. The three compact
+toolbar actions and the inline skill installation button use ModularGrid's
+standard `mg-button` style and the shared ClientStack SVG assets, including
+`file-earmark.svg`. The entire chat surface is a file drop target when workspace
+support is enabled. Both it and the picker invoke the same conversation upload
+operation; the drag gesture is provided by FileManager's shared
+`bindFileDropZone` utility, not its unrelated managed-resource upload protocol.
+A file drop refreshes Input and does not install a skill. Non-file drags retain
+normal browser behavior. The root's drag highlight is a non-interactive layer
+above the composer, controls and floating panel; it does not change hit testing.
+The workspace toolbar and lists use one compact section spacing.
+The global launcher supplies the full available height; ordinary embedded chats
+retain their configured/default height.
+
 ### Download cards and user-installed skill packages
 
 The workspace panel and assistant messages share the same artifact card. A

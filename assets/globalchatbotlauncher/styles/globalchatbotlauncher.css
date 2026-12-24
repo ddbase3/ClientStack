@@ -312,6 +312,12 @@
 	min-height: 0;
 }
 
+/* The embedded chat fills the available panel body; ordinary embeds keep their own height. */
+#base3-chatbot-panel-body > .base3-chatbot {
+	height: 100%;
+	min-height: 0;
+}
+
 .base3-chatbot-loading,
 .base3-chatbot-error {
 	padding: 24px;

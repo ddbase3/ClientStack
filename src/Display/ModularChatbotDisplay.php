@@ -25,6 +25,9 @@ final class ModularChatbotDisplay implements IChatbotDisplay {
 
 	private const DEFAULT_STRINGS = [
 		'workspaceFiles' => '',
+		'workspaceInput' => '',
+		'workspaceOutput' => '',
+		'workspaceInputEmpty' => '',
 		'workspaceDownload' => '',
 		'workspaceUpload' => '',
 		'workspaceInstallZip' => '',
@@ -299,7 +302,12 @@ final class ModularChatbotDisplay implements IChatbotDisplay {
 			'edit' => $this->resolveIcon('edit'),
 			'delete' => $this->resolveIcon('delete'),
 			'close' => $this->resolveIcon('close'),
-			'info' => $this->resolveIcon('info')
+			'info' => $this->resolveIcon('info'),
+			'file' => $this->resolveVersionedAsset('plugin/ClientStack/assets/icons/file-earmark.svg'),
+			'download' => $this->resolveVersionedAsset('plugin/ClientStack/assets/icons/download.svg'),
+			'upload' => $this->resolveVersionedAsset('plugin/ClientStack/assets/icons/upload.svg'),
+			'install' => $this->resolveVersionedAsset('plugin/ClientStack/assets/icons/box-arrow-in-down.svg'),
+			'refresh' => $this->resolveVersionedAsset('plugin/ClientStack/assets/icons/arrow-clockwise.svg')
 		]);
 
 		return $this->view->loadTemplate();

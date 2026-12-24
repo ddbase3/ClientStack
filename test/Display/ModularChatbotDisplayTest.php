@@ -139,6 +139,12 @@ class ModularChatbotDisplayTest extends TestCase {
 			'#^/resolved/plugin/ClientStack/assets/modularchatbot/icons/info\.svg\?v=[a-f0-9]{12}$#',
 			$view->getAssigned('icons')['info'] ?? null
 		);
+		foreach (['file' => 'file-earmark', 'download' => 'download', 'upload' => 'upload', 'install' => 'box-arrow-in-down', 'refresh' => 'arrow-clockwise'] as $key => $name) {
+			$this->assertMatchesRegularExpression(
+				'#^/resolved/plugin/ClientStack/assets/icons/' . $name . '\.svg\?v=[a-f0-9]{12}$#',
+				$view->getAssigned('icons')[$key] ?? ''
+			);
+		}
 		$this->assertSame('/resolved/plugin/Customer/assets/icons/chat-list.svg', $view->getAssigned('icons')['list'] ?? null);
 		$this->assertSame('/resolved/plugin/Customer/assets/icons/new-chat.svg', $view->getAssigned('icons')['plus'] ?? null);
 		$this->assertSame('/resolved/plugin/Customer/assets/icons/microphone.svg', $view->getAssigned('icons')['microphone'] ?? null);

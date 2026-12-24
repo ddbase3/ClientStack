@@ -53,7 +53,12 @@
 				'edit' => $this->_['icons']['edit'],
 				'delete' => $this->_['icons']['delete'],
 				'save' => $this->_['icons']['check'],
-				'close' => $this->_['icons']['close']
+				'close' => $this->_['icons']['close'],
+				'file' => $this->_['icons']['file'],
+				'download' => $this->_['icons']['download'],
+				'upload' => $this->_['icons']['upload'],
+				'install' => $this->_['icons']['install'],
+				'refresh' => $this->_['icons']['refresh']
 			],
 			'strings' => $strings
 		],

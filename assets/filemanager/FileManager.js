@@ -6,6 +6,7 @@ import { UploadQueue } from './core/UploadQueue.js';
 import { FormBindingAdapter } from './adapters/FormBindingAdapter.js';
 import { createFileManagerMode } from './modes/index.js';
 import { clearElement, createButton, createElement, resolveElement } from './utils/dom.js';
+import { bindFileDropZone } from './utils/dropzone.js';
 import { baseName, fileMatchesAccept, formatBytes, joinPath, parentPath, splitPath } from './utils/files.js';
 import { formatDateTime, formatString } from './utils/format.js';
 
@@ -660,24 +661,7 @@ export class FileManager {
 				this.fileInput?.click();
 			}
 		});
-		dropZone.addEventListener('dragenter', (event) => {
-			event.preventDefault();
-			dropZone.classList.add('fm-dropzone-active');
-		});
-		dropZone.addEventListener('dragover', (event) => {
-			event.preventDefault();
-			dropZone.classList.add('fm-dropzone-active');
-		});
-		dropZone.addEventListener('dragleave', (event) => {
-			if (!dropZone.contains(event.relatedTarget)) {
-				dropZone.classList.remove('fm-dropzone-active');
-			}
-		});
-		dropZone.addEventListener('drop', (event) => {
-			event.preventDefault();
-			dropZone.classList.remove('fm-dropzone-active');
-			this.addFiles(event.dataTransfer?.files || []);
-		});
+		bindFileDropZone(dropZone, files => this.addFiles(files));
 
 		return dropZone;
 	}

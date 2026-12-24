@@ -1,3 +1,6 @@
+@import url("../../modulardropdown/styles/modulardropdown.css");
+@import url("../../modulargrid/styles/modulargrid.css");
+
 .base3-chatbot {
 	--base3-chatbot-height: 350px;
 	--base3-chatbot-border: #d8d8d8;
@@ -1345,17 +1348,32 @@
 }
 
 
+/* Highlight above the whole chat, including the composer and floating menu.
+ * The shared drop listener remains on the root; this paint layer never intercepts events. */
+.base3-chatbot.fm-dropzone-active::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: 2147483647;
+	box-sizing: border-box;
+	border: 2px dashed #86a8cf;
+	border-radius: 0.65rem;
+	background: rgba(134, 168, 207, 0.18);
+	pointer-events: none;
+}
+
 /* The same file presentation in assistant messages and the workspace panel. */
 .base3-chatbot-artifact {
-	display: inline-flex;
+	display: flex;
 	align-items: center;
 	flex-wrap: wrap;
-	gap: 0.5rem;
+	gap: 0;
+	width: min(100%, 28rem);
 	max-width: 100%;
 	min-width: 0;
 	box-sizing: border-box;
 	margin: 0.2rem 0;
-	padding: 0.5rem;
+	padding: 0;
 	border: 1px solid var(--base3-chatbot-border);
 	border-radius: 0.65rem;
 	background: var(--base3-chatbot-surface);
@@ -1367,23 +1385,23 @@
 .base3-chatbot-artifact-download {
 	display: inline-flex;
 	align-items: center;
-	flex: 1 1 12rem;
+	flex: 1 1 100%;
+	min-height: 2.75rem;
 	gap: 0.65rem;
 	min-width: 0;
-	padding: 0.25rem 0.4rem;
-	border-radius: 0.35rem;
+	box-sizing: border-box;
+	padding: 0.75rem 0.9rem;
+	border-radius: inherit;
 	color: inherit;
 	text-decoration: none;
 }
 
 .base3-chatbot-artifact-icon {
 	display: block;
-	flex: 0 0 1.2rem;
-	height: 1.55rem;
-	box-sizing: border-box;
-	border: 2px solid currentColor;
-	border-radius: 0.18rem 0.45rem 0.18rem 0.18rem;
-	background: var(--base3-chatbot-assistant);
+	flex: 0 0 1.5rem;
+	width: 1.5rem;
+	height: 1.5rem;
+	object-fit: contain;
 }
 
 .base3-chatbot-artifact-info {
@@ -1403,32 +1421,19 @@
 	color: var(--base3-chatbot-muted);
 }
 
-.base3-chatbot-artifact-label {
-	flex-shrink: 0;
-	font-size: 0.9em;
-	text-decoration: underline;
-	text-underline-offset: 0.15em;
+.base3-chatbot-artifact-download-icon {
+	flex: 0 0 1.25rem;
+	width: 1.25rem;
+	height: 1.25rem;
+	object-fit: contain;
 }
 
 .base3-chatbot-artifact-install {
-	max-width: 100%;
-	padding: 0.5rem 0.75rem;
-	border: 1px solid currentColor;
-	border-radius: 0.35rem;
-	background: var(--base3-chatbot-assistant);
-	color: inherit;
-	font: inherit;
-	cursor: pointer;
-	overflow-wrap: anywhere;
+	margin: 0 0.9rem 0.75rem;
 }
 
-.base3-chatbot-artifact-install:disabled {
-	cursor: wait;
-	opacity: 0.6;
-}
-
-.base3-chatbot-artifact-download:hover,
-.base3-chatbot-artifact-install:hover:not(:disabled) {
+.base3-chatbot-artifact:hover,
+.base3-chatbot-artifact:focus-within {
 	background: var(--base3-chatbot-user);
 }
 
@@ -1440,11 +1445,137 @@
 
 .base3-chatbot-artifact-status:not(:empty) {
 	flex-basis: 100%;
+	margin: 0 0.9rem 0.75rem;
 	font-size: 0.9em;
 }
 
-.base3-chatbot-workspace > ul {
-	list-style: none;
-	margin: 0.4rem 0;
+.base3-chatbot-workspace-menu.mg-dropdown-menu {
+	display: flex;
+	flex-direction: column;
+	width: min(30rem, calc(100vw - 16px));
+	max-width: min(30rem, calc(100vw - 16px));
+	min-width: 0;
 	padding: 0;
+	border-radius: 0.65rem;
+	color: #222;
+	background: var(--base3-chatbot-surface);
+	font: inherit;
+	/* Above the chat's own controls and contained in its positioned root. */
+	z-index: 2147483647;
+}
+
+.base3-chatbot-workspace-header {
+	flex: 0 0 auto;
+	background: var(--base3-chatbot-surface);
+}
+
+.base3-chatbot-workspace-tabs {
+	display: flex;
+	align-items: stretch;
+	border-bottom: 1px solid #e1e5e9;
+	background: #f8f9fa;
+}
+
+.base3-chatbot-workspace-tab {
+	flex: 1 1 0;
+	min-width: 0;
+	min-height: 2.75rem;
+	padding: 0.55rem 0.75rem;
+	border: 0;
+	border-bottom: 2px solid transparent;
+	background: transparent;
+	color: #5a6572;
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+	overflow-wrap: anywhere;
+}
+
+.base3-chatbot-workspace-tab:hover,
+.base3-chatbot-workspace-tab[aria-selected="true"] {
+	border-bottom-color: #198754;
+	color: #1f2933;
+}
+
+.base3-chatbot-workspace-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem;
+	padding: 0.65rem 0.65rem 0;
+}
+
+.base3-chatbot-workspace-action {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	font-size: 13px;
+	max-width: 100%;
+	min-height: 28px;
+	overflow-wrap: anywhere;
+}
+
+.base3-chatbot-workspace-action:not(.base3-chatbot-artifact-install) {
+	margin: 0;
+}
+
+.base3-chatbot-workspace-action img {
+	width: 1rem;
+	height: 1rem;
+	flex: 0 0 1rem;
+	object-fit: contain;
+}
+
+.base3-chatbot-workspace-panel {
+	flex: 1 1 auto;
+	min-height: 4rem;
+	overflow-y: auto;
+	padding: 0.65rem;
+}
+
+.base3-chatbot-workspace-status {
+	flex: 0 0 auto;
+}
+
+.base3-chatbot-workspace-panel[hidden],
+.base3-chatbot-workspace-menu [hidden] {
+	display: none !important;
+}
+
+.base3-chatbot-workspace-panel ul {
+	display: grid;
+	gap: 0.35rem;
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.base3-chatbot-workspace-panel .base3-chatbot-artifact {
+	width: 100%;
+	margin: 0;
+}
+
+.base3-chatbot-workspace-panel > .base3-chatbot-workspace-action {
+	margin-top: 0.35rem;
+}
+
+.base3-chatbot-workspace-empty,
+.base3-chatbot-workspace-status:not(:empty) {
+	padding: 0.35rem;
+	font-size: 0.875rem;
+	color: var(--base3-chatbot-muted);
+	overflow-wrap: anywhere;
+}
+
+.base3-chatbot-workspace-status:not(:empty) {
+	padding: 0.35rem 0.65rem 0.65rem;
+}
+
+.base3-chatbot-workspace-menu :is(button, a, [tabindex]):focus-visible {
+	outline: 2px solid #005fcc;
+	outline-offset: -2px;
+}
+
+.base3-chatbot-workspace > .base3-chatbot-control[aria-expanded="true"] {
+	background: rgba(0, 0, 0, 0.06);
 }
