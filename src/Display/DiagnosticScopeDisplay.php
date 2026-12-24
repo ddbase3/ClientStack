@@ -195,9 +195,24 @@ final class DiagnosticScopeDisplay implements IDisplay {
 				'value' => $value
 			];
 		}
+		$message = $this->translation->translate('DiagnosticChecks', $name, $result->messageKey, $result->messageKey, $result->replacements);
+		$preview = $message;
+		if(isset($result->replacements['sample']) && $result->findings) {
+			$notes = array_merge(...array_values($result->findings));
+			$examples = [];
+			foreach(array_slice($notes, 0, 3) as $note) {
+				$note = (string)preg_replace('/[<>&"\x00-\x1F\x7F]/u', '?', $note);
+				$examples[] = strlen($note) > 150 ? substr($note, 0, 147) . '...' : $note;
+			}
+			$replacements = $result->replacements;
+			$replacements['sample'] = implode('; ', $examples);
+			if(count($notes) > 3) $replacements['sample'] .= '; ... (+' . (count($notes) - 3) . ')';
+			$preview = $this->translation->translate('DiagnosticChecks', $name, $result->messageKey, $result->messageKey, $replacements);
+		}
 		return $this->jsonResponse(200, [
 			'status' => $result->status,
-			'message' => $this->translation->translate('DiagnosticChecks', $name, $result->messageKey, $result->messageKey, $result->replacements),
+			'message' => $message,
+			'preview' => $preview,
 			'remediation' => $result->remediationKey !== ''
 				? $this->translation->translate('DiagnosticChecks', $name, $result->remediationKey, $result->remediationKey, $result->replacements)
 				: '',

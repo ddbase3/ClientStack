@@ -76,6 +76,8 @@ final class DiagnosticScopeDisplayTest extends TestCase {
 		self::assertStringContainsString('data-diagnostic-copy-status', $html);
 		self::assertStringContainsString('JSON.stringify(checkReport(card), null, 2)', $html);
 		self::assertStringContainsString('cards.map(checkReport)', $html);
+		self::assertStringContainsString('message: card.dataset.diagnosticMessage', $html);
+		self::assertStringContainsString('result.preview', $html);
 		self::assertStringContainsString('labels.copied, "check-lg"', $html);
 		self::assertSame(2, substr_count($html, 'button.replaceChildren();'));
 		self::assertStringNotContainsString('labels.copy_warnings', $html);
@@ -140,6 +142,7 @@ final class DiagnosticScopeDisplayTest extends TestCase {
 		$result = json_decode($this->createDisplay($runner, $request)->getOutput('json'), true, 512, JSON_THROW_ON_ERROR);
 		$this->assertSame(DiagnosticCheckResult::FAILED, $result['status']);
 		$this->assertSame('failed', $result['message']);
+		$this->assertSame('failed', $result['preview']);
 		$this->assertSame([['label' => 'overdue', 'value' => 2]], $result['details']);
 		$this->assertSame(['failures' => ['a', 'b', 'c', 'd'], 'warnings' => ['e']], $result['findings']);
 	}

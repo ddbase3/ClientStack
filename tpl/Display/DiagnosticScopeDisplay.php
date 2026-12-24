@@ -228,8 +228,9 @@
 		card.dataset.status = status;
 		card.dataset.diagnosticFindings = JSON.stringify(result && result.findings ? result.findings : {});
 		card.querySelector("[data-diagnostic-badge]").textContent = labels[status] || labels.unknown;
+		card.dataset.diagnosticMessage = result && typeof result.message === "string" ? result.message : labels.request_failed;
 		card.querySelector("[data-diagnostic-message]").textContent =
-			result && typeof result.message === "string" ? result.message : labels.request_failed;
+			result && typeof result.preview === "string" ? result.preview : card.dataset.diagnosticMessage;
 		const copyButton = card.querySelector("[data-diagnostic-copy]");
 		copyButton.hidden = !["failed", "error", "warning"].includes(status) && !Object.values(JSON.parse(card.dataset.diagnosticFindings)).some(items => items.length > 0);
 		const remediation = card.querySelector("[data-diagnostic-remediation]");
@@ -260,7 +261,7 @@
 			title: card.querySelector("[data-diagnostic-title]").textContent.trim(),
 			description: card.querySelector("[data-diagnostic-description]").textContent.trim(),
 			status: card.dataset.status,
-			message: card.querySelector("[data-diagnostic-message]").textContent,
+			message: card.dataset.diagnosticMessage || "",
 			remediation: card.querySelector("[data-diagnostic-remediation-text]").textContent,
 			findings: JSON.parse(card.dataset.diagnosticFindings || "{}"),
 			details: Array.from(card.querySelectorAll("[data-diagnostic-measures] dl"), item => ({
@@ -331,6 +332,7 @@
 		for(const card of cards) {
 			card.dataset.status = "pending";
 			delete card.dataset.diagnosticFindings;
+			delete card.dataset.diagnosticMessage;
 			card.querySelector("[data-diagnostic-badge]").textContent = labels.pending;
 			card.querySelector("[data-diagnostic-message]").textContent = "";
 			resetCopy(card.querySelector("[data-diagnostic-copy]"));
