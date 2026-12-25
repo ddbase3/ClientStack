@@ -42,9 +42,17 @@ class FeatureLinks implements ILinkTargetService {
 	public function getLink(array $target, array $parameters = []): string { return 'https://grid.test/' . $target['name']; }
 }
 class FeatureSession implements ISession {
-	public function started(): bool { return true; }
+	private bool $active = true;
+	public function started(): bool { return $this->active; }
 	public function getId(): string { return 'test'; }
-	public function start(): bool { return true; }
+	public function start(): bool { $this->active = true; return true; }
+
+	public function release(): bool { $this->active = false; return true; }
+	public function withSession(callable $work): mixed {
+		$active = $this->started();
+		if (!$this->start()) throw new \RuntimeException('Test session unavailable.');
+		try { return $work(); } finally { if (!$active) $this->release(); }
+	}
 	public function destroy(): bool { return true; }
 	public function get(string $key, mixed $default = null): mixed { return str_repeat('a', 64); }
 	public function set(string $key, mixed $value): void {}

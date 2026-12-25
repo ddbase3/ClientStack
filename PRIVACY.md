@@ -575,6 +575,13 @@ write operations. Retention and deletion remain with the host settings backend.
 The optional panel sends files selected by the user, either through its picker
 or by dropping them on the enabled chat surface, to the same configured same-origin
 host endpoint and displays scoped artifact names/links and operation status.
+The upload progress display uses temporary browser request-body byte counts,
+the selected file name and its position in the selection. The server-processing
+indicator remains active until the same authenticated host returns its result.
+Neither progress nor file metadata is sent to another recipient, retained in
+browser storage, or separately logged. Destroying the chat instance aborts the browser
+request; this does not guarantee reversal of a host/provider operation already
+committed. The existing server retention and authorization remain unchanged.
 Non-file drags do not send data. The visual drag layer is non-interactive and
 does not collect any data. The shared drop gesture does not change the recipient,
 upload protocol, authorization, retention or skill installation consent. No
@@ -613,3 +620,8 @@ permission denial or failure does not display a successful deletion. The
 frontend does not retain extra state or call the provider directly. The host
 and provider own actual file deletion and any remaining retention obligations;
 previously processed contents and derived files are not erased by this button.
+
+
+## Chatbot program activity labels
+
+The existing authenticated turn event stream can contain a short model-generated activity description with task information and measured counts. The renderer displays it as plain text in the current turn; it does not create an additional persistent store, external recipient or telemetry channel. The server-side existing tool audit and retention rules continue to apply.

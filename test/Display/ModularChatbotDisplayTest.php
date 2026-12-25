@@ -31,7 +31,9 @@ class ModularChatbotDisplayTest extends TestCase {
 	public function testGetOutputAssignsModuleConfiguration(): void {
 		$view = new ModularChatbotFakeMvcView([
 			'showConversations' => 'Verläufe anzeigen',
-			'workspaceDelete' => 'Datei löschen'
+			'workspaceDelete' => 'Datei löschen',
+			'workspaceUploading' => 'Datei wird hochgeladen:',
+			'workspaceUploadProcessing' => 'Datei wird auf dem Server verarbeitet:'
 		]);
 		$display = new ModularChatbotDisplay($view, new ModularChatbotFakeAssetResolver());
 		$display->setData([
@@ -129,6 +131,8 @@ class ModularChatbotDisplayTest extends TestCase {
 		$this->assertSame('Verläufe anzeigen', $view->getAssigned('strings')['showConversations'] ?? null);
 		$this->assertSame('Custom thinking', $view->getAssigned('strings')['thinking'] ?? null);
 		$this->assertSame('Datei löschen', $view->getAssigned('strings')['workspaceDelete'] ?? null);
+		$this->assertSame('Datei wird hochgeladen:', $view->getAssigned('strings')['workspaceUploading'] ?? null);
+		$this->assertSame('Datei wird auf dem Server verarbeitet:', $view->getAssigned('strings')['workspaceUploadProcessing'] ?? null);
 		$this->assertMatchesRegularExpression(
 			'#^/resolved/plugin/ClientStack/assets/icons/trash\.svg\?v=[a-f0-9]{12}$#',
 			$view->getAssigned('icons')['workspaceDelete'] ?? ''

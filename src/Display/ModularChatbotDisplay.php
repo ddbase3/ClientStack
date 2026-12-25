@@ -34,6 +34,8 @@ final class ModularChatbotDisplay implements IChatbotDisplay {
 		'workspaceDeleted' => '',
 		'workspaceRefreshFailed' => '',
 		'workspaceUpload' => '',
+		'workspaceUploading' => '',
+		'workspaceUploadProcessing' => '',
 		'workspaceInstallZip' => '',
 		'workspaceInstall' => '',
 		'workspaceConfirmInstall' => '',

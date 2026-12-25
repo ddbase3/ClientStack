@@ -118,6 +118,41 @@ function workspaceFileCard(href, file, strings, icons, install = null, remove = 
 	return card;
 }
 
+// Only file-bearing requests need XHR: Fetch does not expose upload progress.
+// This posts the same multipart body to the same authenticated workspace endpoint.
+function postWorkspaceFile(url, body, signal, onProgress, onProcessing) {
+	return new Promise((resolve, reject) => {
+		if (signal.aborted) {
+			reject(new DOMException('Aborted', 'AbortError'));
+			return;
+		}
+		const request = new XMLHttpRequest();
+		const abort = () => request.abort();
+		const finish = (callback, value) => {
+			signal.removeEventListener('abort', abort);
+			callback(value);
+		};
+		request.upload.addEventListener('progress', onProgress);
+		request.upload.addEventListener('load', onProcessing);
+		request.addEventListener('load', () => finish(resolve, {
+			ok: request.status >= 200 && request.status < 300,
+			result: request.response
+		}));
+		request.addEventListener('error', () => finish(reject, new Error('Workspace transfer failed.')));
+		request.addEventListener('timeout', () => finish(reject, new Error('Workspace transfer timed out.')));
+		request.addEventListener('abort', () => finish(reject, new DOMException('Aborted', 'AbortError')));
+		try {
+			request.open('POST', url.href);
+			request.responseType = 'json';
+			request.setRequestHeader('X-BASE3-Workspace', '1');
+			signal.addEventListener('abort', abort, { once: true });
+			request.send(body);
+		} catch (error) {
+			finish(reject, error);
+		}
+	});
+}
+
 export const ConversationPlugin = {
 	name: 'conversation',
 
@@ -455,6 +490,19 @@ export const ConversationPlugin = {
 		const status = document.createElement('div');
 		status.className = 'base3-chatbot-workspace-status';
 		status.setAttribute('role', 'status');
+		const transfer = document.createElement('div');
+		transfer.className = 'base3-chatbot-workspace-transfer';
+		transfer.hidden = true;
+		const transferLabel = document.createElement('span');
+		transferLabel.id = idPrefix + '-transfer-label';
+		const transferPercent = document.createElement('span');
+		transferPercent.className = 'base3-chatbot-workspace-transfer-percent';
+		transferPercent.setAttribute('aria-hidden', 'true');
+		const progress = document.createElement('progress');
+		progress.max = 100;
+		progress.setAttribute('aria-labelledby', transferLabel.id);
+		transfer.append(transferLabel, transferPercent, progress);
+		const percentFormat = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 0 });
 		const input = document.createElement('input');
 		input.type = 'file';
 		input.multiple = true;
@@ -525,18 +573,56 @@ export const ConversationPlugin = {
 
 		let catalog = '';
 		let generation = 0;
-		const call = async (id, action, values = {}, file = null) => {
+		const call = async (id, action, values = {}, file = null, position = '') => {
 			const body = new FormData();
 			body.append('conversation_id', id);
 			body.append('workspace_action', action);
 			Object.entries(values).forEach(([key, value]) => body.append(key, value));
-			if (file) body.append('file', file, file.name);
-			const response = await fetch(url, {
-				method: 'POST', credentials: 'same-origin', headers: { 'X-BASE3-Workspace': '1' },
-				body, signal: context.signal
-			});
-			const result = await response.json();
-			if (!response.ok || result.ok !== true) throw new Error(strings.workspaceFailed);
+			let ok, result;
+			if (file) {
+				body.append('file', file, file.name);
+				const label = file.name + position;
+				transferLabel.textContent = strings.workspaceUploading + ' ' + label;
+				transferPercent.textContent = '';
+				progress.removeAttribute('value');
+				transfer.hidden = false;
+				context.chatbot.announce(transferLabel.textContent);
+				let processing = false;
+				const onProcessing = () => {
+					if (processing) return;
+					processing = true;
+					transferLabel.textContent = strings.workspaceUploadProcessing + ' ' + label;
+					transferPercent.textContent = '';
+					progress.removeAttribute('value');
+					context.chatbot.announce(transferLabel.textContent);
+				};
+				try {
+					({ ok, result } = await postWorkspaceFile(url, body, context.signal, event => {
+						if (processing) return;
+						if (!event.lengthComputable || event.total <= 0) {
+							progress.removeAttribute('value');
+							transferPercent.textContent = '';
+							return;
+						}
+						const percent = Math.floor(Math.max(0, Math.min(1, event.loaded / event.total)) * 100);
+						progress.value = percent;
+						transferPercent.textContent = percentFormat.format(percent / 100);
+					}, onProcessing));
+				} finally {
+					transfer.hidden = true;
+					transferLabel.textContent = '';
+					transferPercent.textContent = '';
+					progress.removeAttribute('value');
+				}
+			} else {
+				const response = await fetch(url, {
+					method: 'POST', credentials: 'same-origin', headers: { 'X-BASE3-Workspace': '1' },
+					body, signal: context.signal
+				});
+				ok = response.ok;
+				result = await response.json();
+			}
+			if (!ok || result?.ok !== true) throw new Error(strings.workspaceFailed);
 			return result.data;
 		};
 		const operation = async (action, create = true, feedback = status) => {
@@ -692,15 +778,17 @@ export const ConversationPlugin = {
 			// Start the operation first, so opening the dropdown does not start a competing refresh.
 			operation(async (id) => {
 				try {
-					for (const file of files) {
-						await call(id, 'upload', {}, file);
+					for (const [index, file] of files.entries()) {
+						const position = files.length > 1 ? ` (${index + 1}/${files.length})` : '';
+						await call(id, 'upload', {}, file, position);
 						status.textContent = strings.workspaceUploaded + ' ' + file.name;
+						context.chatbot.announce(status.textContent);
 					}
 				} finally {
 					try {
-						await render(id, 'input');
+						if (!context.signal.aborted) await render(id, 'input');
 					} catch (error) {
-						context.events.emit('chatbot:error', error);
+						if (error?.name !== 'AbortError') context.events.emit('chatbot:error', error);
 					}
 				}
 			});
@@ -741,7 +829,7 @@ export const ConversationPlugin = {
 		}
 		const header = document.createElement('div');
 		header.className = 'base3-chatbot-workspace-header';
-		header.append(tabs, toolbar);
+		header.append(tabs, toolbar, transfer);
 		menu.append(header, panels.input.panel, panels.output.panel, status);
 		context.ui.addElement('composer-start', idPrefix, section, 30);
 		attachFloatingDropdown(section, {

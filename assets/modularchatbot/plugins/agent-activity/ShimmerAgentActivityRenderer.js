@@ -109,11 +109,26 @@ export const ShimmerAgentActivityRenderer = {
 
 	update(state, activity, context) {
 		show(state);
+		const program = activity.kind === 'tool' && activity.payload?.tool === 'missionbay_execute_program';
+		if (program && activity.status === 'running') {
+			const description = String(activity.payload.description || '').trim();
+			state.programActivity = description ? { key: activity.key, description } : null;
+		} else if (program && activity.key === state.programActivity?.key) {
+			state.programActivity = null;
+		}
+
+		// Approval and input requests always take priority over a running label.
+		if (!['awaiting_approval', 'awaiting_input', 'failed'].includes(activity.status) && state.programActivity) {
+			setText(state, state.programActivity.description);
+			return;
+		}
 		setText(state, resolveText(activity, context));
 	},
 
 	onToken(state, context) {
-		setText(state, context.getString('agentCreatingResponse'));
+		if (!state.programActivity) {
+			setText(state, context.getString('agentCreatingResponse'));
+		}
 	},
 
 	complete(state) {

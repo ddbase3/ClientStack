@@ -611,6 +611,15 @@ standard `mg-button` style and the shared ClientStack SVG assets, including
 support is enabled. Both it and the picker invoke the same conversation upload
 operation; the drag gesture is provided by FileManager's shared
 `bindFileDropZone` utility, not its unrelated managed-resource upload protocol.
+File-bearing requests use the same host POST and multipart fields with the browser's
+native upload progress events. The floating header shows the current file, its
+position in a multi-file selection and the measured request-body percentage.
+If the total is unknown the progress indicator is indeterminate. After browser
+transfer it shows server processing until a successful or failed response; this
+is not an estimate of the host-to-sandbox transfer. Success still requires the
+provider-confirmed host response. The existing per-chat busy guard remains in
+force, and destroying the chat cancels the outstanding browser request. The
+explicit skill ZIP upload uses the same indicator, without changing consent.
 A file drop refreshes Input and does not install a skill. Non-file drags retain
 normal browser behavior. The root's drag highlight is a non-interactive layer
 above the composer, controls and floating panel; it does not change hit testing.
@@ -652,3 +661,8 @@ installed skill and verify the actual execution in the workspace.
 ### Complete diagnostic findings
 
 Source diagnostics retain all categorized findings in the diagnostic result, and the full diagnostic message. Only the ClientStack presentation preview is shortened; the JSON report retains the complete message. Findings must exclude personal data, secrets and sensitive content. The authorized diagnostics response and user-initiated JSON clipboard export include these findings; no new persistent storage or external recipient is introduced.
+
+
+### Chatbot program activity
+
+The existing activity renderer displays the short phase description of a running MissionBay program across child tool events. Approval and input requests take precedence. Descriptions can carry measured task progress but are not independently verified percentages. Technical activity remains available through the existing detailed renderer.
