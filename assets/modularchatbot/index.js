@@ -48,7 +48,7 @@ export { DetailedAgentActivityRenderer } from './plugins/agent-activity/Detailed
 export { ShimmerAgentActivityRenderer } from './plugins/agent-activity/ShimmerAgentActivityRenderer.js?build=program-activity-4';
 export { AgentInteractionPlugin } from './plugins/AgentInteractionPlugin.js?build=hitl-chat-scope-2';
 export { CanvasPlugin } from './plugins/CanvasPlugin.js?build=conversation-draft-1';
-export { ConversationPlugin } from './plugins/ConversationPlugin.js?build=workspace-upload-progress-1';
+export { ConversationPlugin } from './plugins/ConversationPlugin.js?build=workspace-revision-transport-1';
 export { MarkdownPlugin } from './plugins/MarkdownPlugin.js?build=amd-host-parser-1';
 export { MessageActionsPlugin } from './plugins/MessageActionsPlugin.js?build=initial-no-actions-1';
 export { ReferencePlugin } from './plugins/ReferencePlugin.js?build=conversation-draft-1';

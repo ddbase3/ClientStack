@@ -629,6 +629,20 @@ retain their configured/default height.
 
 ### Download cards and user-installed skill packages
 
+Workspace download URLs and mutation form fields encode the complete
+strong ETag (including quotes) as `b64u.` plus unpadded base64url, using the
+existing browser encoding utility. Both `etag` and `catalog_etag` use the
+same representation. The authorized listing still supplies the original
+ETags; the host restores the exact original for its existing checks. No host
+request filters, provider endpoints, identity fields or authorization change.
+
+When the browser encounters an existing quoted artifact link in a chat
+message, the existing authorized listing resolves its exact immutable
+revision and replaces it with a new encoded download card. A changed,
+deleted, inaccessible or foreign artifact must not be resolved. An old link
+copied outside the chat may still fail on a host that strips quotes; use the
+Output list to obtain the updated link.
+
 The workspace panel and assistant messages share the same artifact card. A
 completed or reloaded assistant message is enhanced only when its link points
 to the configured same-origin workspace download URL, the current chatbot and
@@ -646,6 +660,13 @@ validates archive layout, manifest, limits and revisions when the user confirms
 installation. The existing upload control accepts skill ZIPs irrespective of
 this naming convention. Neither the assistant nor downloaded package code can
 invoke installation through an agent tool.
+
+Run `node --test test/ModularChatbot/WorkspaceArtifactCardsTest.mjs`
+(Node.js 22 or newer) from the ClientStack module to exercise the actual
+browser modules, including token validation, historical links, input deletion
+and both skill-installation paths. The ILIAS checkout carries the deployed
+assets; if a separate ModularChatbot development checkout is used, synchronize
+its matching source files with these assets before rebuilding.
 
 To test against a configured workspace, publish a PDF, an ordinary ZIP and a
 valid skill ZIP, including their download links in an assistant answer. Verify
