@@ -666,3 +666,7 @@ Source diagnostics retain all categorized findings in the diagnostic result, and
 ### Chatbot program activity
 
 The existing activity renderer displays the short phase description of a running MissionBay program across child tool events. Approval and input requests take precedence. Descriptions can carry measured task progress but are not independently verified percentages. Technical activity remains available through the existing detailed renderer.
+
+## Settings navigation labels
+
+The BASE3 root remains unchanged. Its Groups and Features child tab labels omit the redundant BASE3 prefix in all twelve supported languages. Feature names, membership rules, navigation routes and the detailed descriptions are unchanged.

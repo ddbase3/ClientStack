@@ -625,3 +625,7 @@ previously processed contents and derived files are not erased by this button.
 ## Chatbot program activity labels
 
 The existing authenticated turn event stream can contain a short model-generated activity description with task information and measured counts. The renderer displays it as plain text in the current turn; it does not create an additional persistent store, external recipient or telemetry channel. The server-side existing tool audit and retention rules continue to apply.
+
+## Settings navigation labels
+
+Only the two settings navigation labels change. No identities, grants, user data processing or retention are modified.
