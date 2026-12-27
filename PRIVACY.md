@@ -591,7 +591,10 @@ switching chats. A user must explicitly confirm skill installation. Host and
 remote processing/retention are documented by Chatbot and MissionBay.
 
 The dropdown also lists authorized input paths, names, sizes and revision
-tokens and offers explicit input-file downloads. Values are held only in
+tokens and offers explicit input-file downloads. The browser uses reversible
+base64url representation of the exact ETag in download URLs and mutation
+fields; it does not encrypt the token, change the recipient or grant access.
+Values are held only in
 the active chat DOM and cleared on hydrated conversation changes. Links
 use the host endpoint and can appear in browser history; they contain no
 provider credentials and never replace fresh server authorization.

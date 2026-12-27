@@ -1,6 +1,7 @@
 import { ConversationApi } from '../conversation/ConversationApi.js?build=hitl-lifecycle-1';
 import { ConversationView } from '../conversation/ConversationView.js?build=responsive-panel-initial-2';
 import { resolveReference } from './ReferencePlugin.js?build=conversation-draft-1';
+import { encodeBase64Url } from '../utils/encoding.js';
 
 function getReference(context) {
 	return resolveReference(context);
@@ -10,13 +11,40 @@ function getStateConversation(state, conversationId) {
 	return state.conversations.find((conversation) => conversation.id === conversationId) || null;
 }
 
+const WORKSPACE_REVISION_PREFIX = 'b64u.';
+
+// Preserve every byte of the quoted strong ETag across host request normalization.
+// The JSON listing and runtime continue to use the original opaque ETag.
+function encodeWorkspaceRevision(etag) {
+	if (typeof etag !== 'string' || etag.length < 3 || etag[0] !== '"' || etag.at(-1) !== '"'
+		|| /[\x00-\x20\x22\x7f]/.test(etag.slice(1, -1))) {
+		throw new TypeError('Invalid workspace revision');
+	}
+	return WORKSPACE_REVISION_PREFIX + encodeBase64Url(etag);
+}
+
+function decodeWorkspaceRevision(value) {
+	if (!value.startsWith(WORKSPACE_REVISION_PREFIX)) {
+		// A persisted link may still contain the full quoted original ETag.
+		encodeWorkspaceRevision(value);
+		return value;
+	}
+	const payload = value.slice(WORKSPACE_REVISION_PREFIX.length);
+	if (!payload || /[^A-Za-z0-9_-]/.test(payload)) throw new TypeError('Invalid workspace revision');
+	const bytes = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
+	const etag = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+		.decode(Uint8Array.from(bytes, byte => byte.charCodeAt(0)));
+	if (encodeWorkspaceRevision(etag) !== value) throw new TypeError('Invalid workspace revision');
+	return etag;
+}
+
 // The artifact list is authoritative for the file name, revision and size.
-function artifactDownloadUrl(endpoint, conversationId, artifact) {
+function artifactDownloadUrl(endpoint, conversationId, artifactId, revision) {
 	const href = new URL(endpoint);
 	href.searchParams.set('workspace_action', 'download');
 	href.searchParams.set('conversation_id', conversationId);
-	href.searchParams.set('artifact_id', artifact.id);
-	href.searchParams.set('etag', artifact.etag);
+	href.searchParams.set('artifact_id', artifactId);
+	href.searchParams.set('etag', revision);
 	return href;
 }
 
@@ -24,13 +52,13 @@ export function workspaceArtifactReference(endpoint, conversationId, href) {
 	try {
 		const actual = new URL(href, window.location.href);
 		const id = actual.searchParams.get('artifact_id');
-		const etag = actual.searchParams.get('etag');
-		if (!conversationId || !id || !etag || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)
-			|| !/^"[^"\r\n]+"$/.test(etag) || actual.hash || actual.username || actual.password) return null;
-		const expected = artifactDownloadUrl(endpoint, conversationId, { id, etag });
+		const revision = actual.searchParams.get('etag');
+		if (!conversationId || !id || !revision || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)
+			|| actual.hash || actual.username || actual.password) return null;
+		const expected = artifactDownloadUrl(endpoint, conversationId, id, revision);
 		actual.searchParams.sort();
 		expected.searchParams.sort();
-		return actual.href === expected.href ? { id, etag } : null;
+		return actual.href === expected.href ? { id, etag: decodeWorkspaceRevision(revision) } : null;
 	} catch {
 		return null;
 	}
@@ -48,7 +76,7 @@ function inputDownloadUrl(endpoint, conversationId, file) {
 	href.searchParams.set('conversation_id', conversationId);
 	href.searchParams.set('area', 'input');
 	href.searchParams.set('path', file.path);
-	href.searchParams.set('etag', file.etag);
+	href.searchParams.set('etag', encodeWorkspaceRevision(file.etag));
 	return href;
 }
 
@@ -577,7 +605,8 @@ export const ConversationPlugin = {
 			const body = new FormData();
 			body.append('conversation_id', id);
 			body.append('workspace_action', action);
-			Object.entries(values).forEach(([key, value]) => body.append(key, value));
+			Object.entries(values).forEach(([key, value]) => body.append(key,
+				key === 'etag' || key === 'catalog_etag' ? encodeWorkspaceRevision(value) : value));
 			let ok, result;
 			if (file) {
 				body.append('file', file, file.name);
@@ -732,7 +761,7 @@ export const ConversationPlugin = {
 			const createCard = file => area === 'input'
 				? workspaceFileCard(inputDownloadUrl(url, id, file), file, strings, icons, null,
 					(item, control) => deleteInput(id, item, control))
-				: workspaceFileCard(artifactDownloadUrl(url, id, file), file, strings, icons,
+				: workspaceFileCard(artifactDownloadUrl(url, id, file.id, encodeWorkspaceRevision(file.etag)), file, strings, icons,
 					(item, control, feedback) => installArtifact(id, item, control, feedback));
 			const visited = new Set();
 			do {
