@@ -17,9 +17,25 @@
 
 namespace Base3\ClientStack\SettingsTab;
 
+use Base3\CoreFoundation\Authorization\Api\IAuthorizationAdministrationService;
+use Base3\CoreFoundation\Authorization\Api\IAuthorizationService;
+use Base3\CoreFoundation\Translation\Api\ITranslation;
 use Base3\UiFoundation\Settings\AbstractFeatureSettingsTab;
 
 final class AuthorizationadministrationSettingsTab extends AbstractFeatureSettingsTab {
+
+	public function __construct(
+		ITranslation $translation,
+		IAuthorizationService $authorization,
+		private readonly ?IAuthorizationAdministrationService $administration = null
+	) {
+		parent::__construct($translation, $authorization);
+	}
+
+	/** Native resource rights are only available if the project binds an authoritative host adapter. */
+	public function isVisible(): bool {
+		return $this->administration !== null && parent::isVisible();
+	}
 
 	public function getParentTabName(): ?string {
 		return 'base3settingstab';

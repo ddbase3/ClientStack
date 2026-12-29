@@ -23,6 +23,7 @@ use Base3\CoreFoundation\Authorization\Dto\AuthorizationRequest;
 use Base3\Core\Diagnostics\Feature\DiagnosticReportsFeature;
 use Base3\CoreFoundation\Translation\Api\ITranslation;
 use Base3\ClientStack\SettingsTab\AuthorizationadministrationSettingsTab;
+use Base3\CoreFoundation\Authorization\Api\IAuthorizationAdministrationService;
 use Base3\ClientStack\SettingsTab\AuthorizationfeaturesSettingsTab;
 use Base3\ClientStack\SettingsTab\AuthorizationgroupsSettingsTab;
 use Base3\ClientStack\SettingsTab\Base3SettingsTab;
@@ -96,8 +97,10 @@ final class ClientStackSettingsTabCoverageTest extends TestCase {
 			AuthorizationadministrationSettingsTab::class
 		];
 		foreach ($classes as $class) {
-			$allowed = new $class($this->translation(), $this->authorization(true));
-			$denied = new $class($this->translation(), $this->authorization(false));
+			$args = $class === AuthorizationadministrationSettingsTab::class
+				? [$this->createStub(IAuthorizationAdministrationService::class)] : [];
+			$allowed = new $class($this->translation(), $this->authorization(true), ...$args);
+			$denied = new $class($this->translation(), $this->authorization(false), ...$args);
 			self::assertTrue($allowed->isVisible(), $class);
 			self::assertFalse($denied->isVisible(), $class);
 			$permissions = $allowed->getPermissions();
@@ -105,6 +108,11 @@ final class ClientStackSettingsTabCoverageTest extends TestCase {
 			self::assertSame('feature', $permissions[0]->scope);
 			self::assertSame($class::getName(), $permissions[0]->permission);
 		}
+	}
+
+	public function testNativeRightsTabRequiresHostAdministrationBinding(): void {
+		$tab = new AuthorizationadministrationSettingsTab($this->translation(), $this->authorization(true));
+		self::assertFalse($tab->isVisible());
 	}
 
 	public function testFeatureAudienceDoesNotImplicitlyGrantDevelopmentAccess(): void {

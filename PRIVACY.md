@@ -632,3 +632,8 @@ The existing authenticated turn event stream can contain a short model-generated
 ## Settings navigation labels
 
 Only the two settings navigation labels change. No identities, grants, user data processing or retention are modified.
+
+Native resource rights are unavailable without an explicitly composed host
+`IAuthorizationAdministrationService`. The tab is hidden and direct requests
+are denied before accessing grants or subject metadata. This does not add
+data collection, storage or a new recipient.

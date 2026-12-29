@@ -39,7 +39,7 @@ final class AuthorizationAdministrationDisplay implements IDisplay {
 
 	public function __construct(
 		private readonly IAuthorizationService $authorization,
-		private readonly IAuthorizationAdministrationService $administration,
+		private readonly ?IAuthorizationAdministrationService $administration,
 		private readonly IRequest $request,
 		private readonly ISession $session,
 		private readonly IMvcView $view,
@@ -51,7 +51,7 @@ final class AuthorizationAdministrationDisplay implements IDisplay {
 	public function setData($data) {}
 
 	public function getOutput(string $out = 'html', bool $final = false): string {
-		if (!$this->authorization->decide(new AuthorizationRequest(
+		if ($this->administration === null || !$this->authorization->decide(new AuthorizationRequest(
 			$this->authorization->getDefaultAuthority(),
 			Permission::for('feature', \Base3\ClientStack\SettingsTab\AuthorizationadministrationSettingsTab::getName())
 		))->isAllowed()) {

@@ -691,3 +691,10 @@ The existing activity renderer displays the short phase description of a running
 ## Settings navigation labels
 
 The BASE3 root remains unchanged. Its Groups and Features child tab labels omit the redundant BASE3 prefix in all twelve supported languages. Feature names, membership rules, navigation routes and the detailed descriptions are unchanged.
+
+### Native resource rights availability
+
+The Resource Rights settings tab requires a bound native
+`IAuthorizationAdministrationService` as well as a granted feature audience.
+Hosts that administer native grants elsewhere do not expose this tab. Direct
+requests without the adapter are denied before reading or writing any grants.

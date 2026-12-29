@@ -67,7 +67,7 @@ final class ClientStackNativeRightsCoverageTest extends TestCase {
 	}
 
 	private function rights(
-		IAuthorizationAdministrationService $administration, ?IRequest $request = null,
+		?IAuthorizationAdministrationService $administration, ?IRequest $request = null,
 		?IMvcView $view = null, ?ISession $session = null, bool $featureAllowed = true
 	): AuthorizationAdministrationDisplay {
 		$authorization = $this->createStub(IAuthorizationService::class);
@@ -109,6 +109,12 @@ final class ClientStackNativeRightsCoverageTest extends TestCase {
 		self::assertSame(self::CSRF, $assigned['csrf']);
 		self::assertSame([], $assigned['rows']);
 		self::assertSame('/native-rights', $assigned['endpoint']);
+	}
+
+	public function testMissingHostAdministrationDeniesDirectRequest(): void {
+		$display = $this->rights(null);
+		self::assertSame('', $display->getOutput());
+		self::assertSame(403, http_response_code());
 	}
 
 	public function testFeatureDenialNeverInspectsNativeRights(): void {
