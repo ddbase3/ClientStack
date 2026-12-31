@@ -17,7 +17,10 @@
 
 namespace Base3\ClientStack\Test\Display;
 
+use Base3\Core\ServiceLocator;
 use Base3\CoreFoundation\Api\IContainer;
+use Base3\CoreFoundation\Api\IClassMap;
+use Base3\CoreFoundation\Api\IModuleRegistry;
 use Base3\CoreFoundation\Api\IAssetResolver;
 use Base3\CoreFoundation\Api\IMvcView;
 use Base3\CoreFoundation\Api\IRequest;
@@ -25,6 +28,8 @@ use Base3\CoreFoundation\Authorization\Api\IAuthorizationService;
 use Base3\CoreFoundation\Authorization\Dto\AuthorizationDecision;
 use Base3\CoreFoundation\LinkTarget\Api\ILinkTargetService;
 use Base3\CoreFoundation\Logger\Api\ILogger;
+use Base3\ResourceFoundation\Api\IReportExporter;
+use Base3\ResourceFoundation\Dto\QueryResult;
 use Base3\ClientStack\Display\LogAdminDisplay;
 use Base3\ClientStack\Display\ServicesAdminDisplay;
 use PHPUnit\Framework\TestCase;
@@ -46,6 +51,8 @@ final class ClientStackLogAndServicesCoverageTest extends TestCase {
 		$view->method('assign')->willReturnCallback(static function(string $key, mixed $value) use (&$values): void {
 			$values[$key] = $value;
 		});
+		$bricks = parse_ini_file(dirname(__DIR__, 2) . '/lang/Display/en.ini', true, INI_SCANNER_RAW);
+		$view->method('getBricks')->willReturnCallback(static fn(string $set): ?array => $bricks[$set] ?? null);
 		$view->method('loadTemplate')->willReturn('view-ok');
 		return $view;
 	}
@@ -59,40 +66,124 @@ final class ClientStackLogAndServicesCoverageTest extends TestCase {
 			$assets, $logger, $link, $this->authorization($allowed));
 	}
 
-	public function testServicesDisplayRejectsFeatureDenialBeforeLookingUpServices(): void {
-		$container = $this->createMock(IContainer::class);
-		$container->expects(self::never())->method('get');
-		$view = $this->createMock(IMvcView::class);
-		$view->expects(self::never())->method('loadTemplate');
-		$display = new ServicesAdminDisplay($container, $view, $this->authorization(false), $this->createStub(IAssetResolver::class));
-		self::assertSame('servicesadmindisplay', $display::getName());
-		self::assertSame('', $display->getOutput());
-		self::assertSame(403, http_response_code());
-	}
-
-	public function testServicesDisplayUsesOnlyRegisteredContainerInstances(): void {
-		$values = [];
-		$container = $this->createStub(IContainer::class);
-		$service = new \stdClass();
-		$container->method('get')->willReturnCallback(
-			static fn(string $name): ?object => $name === IContainer::class ? $service : null
-		);
+	private function servicesDisplay(bool $allowed, IContainer $container, IClassMap $classMap, IRequest $request, array &$values): ServicesAdminDisplay {
 		$assets = $this->createStub(IAssetResolver::class);
 		$assets->method('resolve')->willReturnCallback(static fn(string $path): string => '/asset/' . $path);
-		$display = new ServicesAdminDisplay($container, $this->view($values), $this->authorization(true), $assets);
-		self::assertSame('view-ok', $display->getOutput('html'));
-		self::assertSame([['interface' => IContainer::class, 'service' => \stdClass::class]], $values['services']);
-		self::assertSame('/asset/plugin/ClientStack/assets/modulargrid/index.js', $values['modularGridJsUrl']);
-		self::assertSame('/asset/plugin/ClientStack/assets/modulargrid/styles/modulargrid.css', $values['modularGridCssUrl']);
-		self::assertStringContainsString('ServicesAdminDisplay', $display->getHelp());
-		$display->setData(['ignored' => true]);
+		$link = $this->createStub(ILinkTargetService::class);
+		$link->method('getLink')->willReturnCallback(static fn(array $target, array $params = []): string => '/base3?' . http_build_query(array_merge($target, $params)));
+		return new ServicesAdminDisplay($container, $this->view($values), $this->authorization($allowed), $assets,
+			$classMap, $this->createStub(IModuleRegistry::class), $request, $link);
 	}
 
-	public function testServicesDisplayHandlesEmptyContainer(): void {
+	public function testServicesDisplayDeniesEveryOutputBeforeReadingInventory(): void {
 		$values = [];
-		$display = new ServicesAdminDisplay($this->createStub(IContainer::class), $this->view($values), $this->authorization(true), $this->createStub(IAssetResolver::class));
+		$container = $this->createMock(IContainer::class);
+		$container->expects(self::never())->method('getServiceList');
+		$container->expects(self::never())->method('get');
+		$classMap = $this->createMock(IClassMap::class);
+		$classMap->expects(self::never())->method('getInterfaces');
+		$display = $this->servicesDisplay(false, $container, $classMap, $this->createStub(IRequest::class), $values);
+		foreach (['html','json','export'] as $out) {
+			self::assertSame('', $display->getOutput($out));
+			self::assertSame(403, http_response_code());
+		}
+		self::assertSame([], $values);
+	}
+
+	public function testServicesDisplayRendersCanonicalEndpointsWithoutResolvingServices(): void {
+		$values = [];
+		$container = $this->createMock(IContainer::class);
+		$container->expects(self::never())->method('get');
+		$container->method('getServiceList')->willReturn([IContainer::class, 'parameter']);
+		$classMap = $this->createMock(IClassMap::class);
+		$classMap->method('getInterfaces')->willReturn([IContainer::class, IClassMap::class]);
+		$classMap->expects(self::never())->method('getInstanceByInterfaceName');
+		$request = $this->createStub(IRequest::class);
+		$request->method('request')->willReturnCallback(static fn(string $key, $default = null) => $default);
+		$display = $this->servicesDisplay(true, $container, $classMap, $request, $values);
+		self::assertSame('servicesadmindisplay', $display::getName());
 		self::assertSame('view-ok', $display->getOutput());
-		self::assertSame([], $values['services']);
+		self::assertSame('/base3?name=servicesadmindisplay&out=json&action=list', $values['endpoints']['list']);
+		self::assertSame('/asset/plugin/ClientStack/assets/modulargrid/index.js', $values['modularGridJsUrl']);
+		self::assertArrayNotHasKey('services', $values);
+	}
+
+	public function testServicesAjaxListReturnsActualAssignment(): void {
+		$values = [];
+		$container = $this->createMock(IContainer::class);
+		$container->method('getServiceList')->willReturn([IContainer::class, 'parameter']);
+		$container->expects(self::once())->method('get')->with(IContainer::class)->willReturn(new ServiceLocator());
+		$classMap = $this->createMock(IClassMap::class);
+		$classMap->method('getInterfaces')->willReturn([IContainer::class, IClassMap::class]);
+		$classMap->expects(self::never())->method('getInstanceByInterfaceName');
+		$request = $this->createStub(IRequest::class);
+		$request->method('request')->willReturnCallback(static fn(string $key, $default = null) => $default);
+		$display = $this->servicesDisplay(true, $container, $classMap, $request, $values);
+		$response = json_decode($display->getOutput('json'), true, 512, JSON_THROW_ON_ERROR);
+		self::assertTrue($response['ok']);
+		$rows = array_column($response['data']['rows'], null, 'id');
+		self::assertSame(ServiceLocator::class, $rows[IContainer::class]['service']);
+		self::assertTrue($rows[IContainer::class]['registered']);
+		self::assertFalse($rows[IClassMap::class]['registered']);
+		self::assertNull($rows[IClassMap::class]['service']);
+	}
+
+	public function testServicesAjaxFactoryFailureIsServerErrorWithoutInternalDetails(): void {
+		$values = [];
+		$container = $this->createMock(IContainer::class);
+		$container->method('getServiceList')->willReturn([IContainer::class]);
+		$container->expects(self::once())->method('get')->with(IContainer::class)->willThrowException(new \InvalidArgumentException('Internal factory detail'));
+		$classMap = $this->createStub(IClassMap::class);
+		$classMap->method('getInterfaces')->willReturn([IContainer::class]);
+		$request = $this->createStub(IRequest::class);
+		$request->method('request')->willReturnCallback(static fn(string $key, $default = null) => $default);
+		$display = $this->servicesDisplay(true, $container, $classMap, $request, $values);
+		$result = $display->getOutput('json');
+		self::assertFalse(json_decode($result, true, 512, JSON_THROW_ON_ERROR)['ok']);
+		self::assertSame(500, http_response_code());
+		self::assertStringNotContainsString('Internal factory detail', $result);
+	}
+
+	public function testServicesCopyAndExportProjectActualAssignmentsOnlyWhenRequested(): void {
+		$values = [];
+		$container = $this->createMock(IContainer::class);
+		$container->method('getServiceList')->willReturn([IContainer::class]);
+		$container->expects(self::exactly(2))->method('get')->with(IContainer::class)->willReturn(new ServiceLocator());
+		$classMap = $this->createMock(IClassMap::class);
+		$classMap->method('getInterfaces')->willReturn([IContainer::class, IClassMap::class]);
+		$exporter = $this->createMock(IReportExporter::class);
+		$expected = [['id' => IContainer::class, 'service' => ServiceLocator::class]];
+		$exporter->expects(self::once())->method('setResult')->with(self::callback(static fn(QueryResult $result): bool => $result->rows === $expected))->willReturnSelf();
+		$exporter->method('toString')->willReturn(json_encode($expected, JSON_THROW_ON_ERROR));
+		$classMap->expects(self::once())->method('getInstanceByInterfaceName')->with(IReportExporter::class, 'jsonreportexporter')->willReturn($exporter);
+		$post = function(array $payload): IRequest {
+			$request = $this->createStub(IRequest::class);
+			$request->method('request')->willReturnCallback(static fn(string $key, $default = null) => $key === 'action' ? 'copy' : $default);
+			$request->method('server')->willReturnCallback(static fn(string $key, $default = null) => match ($key) {
+				'REQUEST_METHOD' => 'POST', 'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest', 'HTTP_SEC_FETCH_SITE' => 'same-origin', default => $default
+			});
+			$request->method('getJsonBody')->willReturn($payload);
+			return $request;
+		};
+		$selection = ['selectedRowIds' => [IContainer::class]];
+		$display = $this->servicesDisplay(true, $container, $classMap, $post($selection + ['fields' => ['id']]), $values);
+		self::assertSame([['id' => IContainer::class]], json_decode($display->getOutput('json'), true, 512, JSON_THROW_ON_ERROR)['data']);
+		$display = $this->servicesDisplay(true, $container, $classMap, $post($selection + ['fields' => ['id','service']]), $values);
+		self::assertSame($expected, json_decode($display->getOutput('json'), true, 512, JSON_THROW_ON_ERROR)['data']);
+		$display = $this->servicesDisplay(true, $container, $classMap, $post($selection + ['fields' => ['id','service'], 'scope' => 'selected', 'exporter' => 'jsonreportexporter']), $values);
+		self::assertSame($expected, json_decode($display->getOutput('export'), true, 512, JSON_THROW_ON_ERROR));
+	}
+
+	public function testServicesDisplayRejectsCopyWithoutSameOriginPost(): void {
+		$values = [];
+		$classMap = $this->createMock(IClassMap::class);
+		$classMap->expects(self::never())->method('getInterfaces');
+		$request = $this->createStub(IRequest::class);
+		$request->method('request')->willReturn('copy');
+		$request->method('server')->willReturn('GET');
+		$display = $this->servicesDisplay(true, $this->createStub(IContainer::class), $classMap, $request, $values);
+		self::assertFalse(json_decode($display->getOutput('json'), true, 512, JSON_THROW_ON_ERROR)['ok']);
+		self::assertSame(403, http_response_code());
 	}
 
 	public function testLogDisplayDeniesAccessBeforeReadingLogs(): void {
