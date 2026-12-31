@@ -222,9 +222,15 @@ def run(browser, url, width):
 	page.close()
 
 if __name__ == '__main__':
+	fixture = str(Path(__file__).with_name('InterfacesGridBrowserFixture.php').resolve())
+	# ILIAS imports PHP files during static artifact generation. Inclusion must be silent,
+	# while the standalone CLI invocation must still render the browser test page.
+	assert subprocess.check_output(['php', '-r', 'require $argv[1];', fixture], text=True) == ''
+	html = subprocess.check_output(['php', fixture], text=True)
+	assert html.startswith('<!doctype html>')
+	assert html.rstrip().endswith('</main>')
 	with sync_playwright() as pw:
 		browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH', '/usr/bin/chromium'), args=['--no-sandbox'])
-		html = subprocess.check_output(['php', str(Path(__file__).with_name('InterfacesGridBrowserFixture.php'))], text=True)
 		server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
 		server.html = html
 		threading.Thread(target=server.serve_forever, daemon=True).start()

@@ -5,6 +5,9 @@
  * The browser test supplies the AJAX responses; PHP inventory/authorization
  * behavior is independently covered by the service/display tests.
  */
+// Render only when invoked directly by the CLI browser test, never during class discovery.
+if (PHP_SAPI !== 'cli' || realpath($_SERVER['SCRIPT_FILENAME'] ?? '') !== __FILE__) return;
+
 final class InterfacesGridBrowserFixture {
 
 	private array $_;
